@@ -1,11 +1,24 @@
 local pack = require("config.pack")
 
-if not pack.add({
-	pack.gh("lewis6991/gitsigns.nvim"),
-	pack.gh("tpope/vim-fugitive"),
-}) then
+if
+	not pack.add({
+		pack.gh("nvim-lua/plenary.nvim"),
+		pack.gh("lewis6991/gitsigns.nvim"),
+		pack.gh("tpope/vim-fugitive"),
+		pack.gh("sindrets/diffview.nvim"),
+		pack.gh("akinsho/git-conflict.nvim"),
+	})
+then
 	return
 end
+
+require("diffview").setup({})
+
+require("git-conflict").setup({
+	default_mappings = true,
+	default_commands = true,
+	disable_diagnostics = true,
+})
 
 require("gitsigns").setup({
 	signs = {
@@ -57,3 +70,7 @@ require("gitsigns").setup({
 })
 
 vim.keymap.set("n", "<leader>gg", "<cmd>Git<CR>", { desc = "[G]it status" })
+vim.keymap.set("n", "<leader>gv", "<cmd>DiffviewOpen<CR>", { desc = "[G]it diff [V]iew" })
+vim.keymap.set("n", "<leader>gq", "<cmd>DiffviewClose<CR>", { desc = "[G]it diff close" })
+vim.keymap.set("n", "<leader>gh", "<cmd>DiffviewFileHistory %<CR>", { desc = "[G]it file [H]istory" })
+vim.keymap.set("n", "<leader>gH", "<cmd>DiffviewFileHistory<CR>", { desc = "[G]it repo [H]istory" })
