@@ -12,6 +12,7 @@ require("which-key").setup({
 	icons = { mappings = vim.g.have_nerd_font },
 	spec = {
 		{ "<leader>s", group = "[S]earch", mode = { "n", "v" } },
+		{ "<leader>c", group = "[C]onflict" },
 		{ "<leader>g", group = "[G]it" },
 		{ "<leader>t", group = "[T]oggle" },
 	},

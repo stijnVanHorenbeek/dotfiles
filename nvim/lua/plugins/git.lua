@@ -15,9 +15,16 @@ end
 require("diffview").setup({})
 
 require("git-conflict").setup({
-	default_mappings = true,
+	default_mappings = {
+		ours = "<leader>co",
+		theirs = "<leader>ct",
+		both = "<leader>ca",
+		none = "dx",
+		next = "]x",
+		prev = "[x",
+	},
 	default_commands = true,
-	disable_diagnostics = true,
+	disable_diagnostics = false,
 })
 
 require("gitsigns").setup({
