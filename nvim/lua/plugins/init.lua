@@ -1,2 +1,5 @@
--- Plugin modules land here phase by phase.
--- Phase 1 intentionally boots without plugins.
+require("plugins.ui")
+require("plugins.picker")
+require("plugins.git")
+require("plugins.tmux")
+require("plugins.harpoon")
