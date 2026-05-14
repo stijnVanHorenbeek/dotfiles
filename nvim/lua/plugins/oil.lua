@@ -28,5 +28,5 @@ require("oil").setup({
 
 vim.keymap.set("n", "-", "<cmd>Oil<CR>", { desc = "Open parent directory" })
 vim.keymap.set("n", "<leader>e", function()
-	require("oil").open(vim.uv.cwd())
-end, { desc = "Explore cwd with Oil" })
+	vim.notify("Use - or picker, coward.", vim.log.levels.WARN)
+end, { desc = "Do not open file tree" })
