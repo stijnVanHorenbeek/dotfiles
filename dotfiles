@@ -1,0 +1,826 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+backup_dir="$HOME/.dotfiles-backup-$(date +%Y%m%d-%H%M%S)"
+backup_used=0
+doctor_fix_needed=0
+
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.bun/bin:$PATH"
+
+declare -A BREW_CASK_APPS=(
+  [docker]="/Applications/Docker.app"
+  [docker-desktop]="/Applications/Docker.app"
+  [ghostty]="/Applications/Ghostty.app"
+  [aerospace]="/Applications/AeroSpace.app"
+  [nikitabobko/tap/aerospace]="/Applications/AeroSpace.app"
+)
+
+if [[ -t 1 && "${NO_COLOR:-}" == "" ]]; then
+  bold=$'\033[1m'
+  dim=$'\033[2m'
+  green=$'\033[32m'
+  yellow=$'\033[33m'
+  red=$'\033[31m'
+  blue=$'\033[34m'
+  reset=$'\033[0m'
+else
+  bold=""
+  dim=""
+  green=""
+  yellow=""
+  red=""
+  blue=""
+  reset=""
+fi
+
+section() {
+  printf '\n%s==> %s%s\n' "$bold$blue" "$*" "$reset"
+}
+
+info() {
+  printf '  %s•%s %s%s%s\n' "$dim" "$reset" "$dim" "$*" "$reset"
+}
+
+ok() {
+  printf '  %s✓%s %s\n' "$green" "$reset" "$*"
+}
+
+warn() {
+  printf '  %s!%s %s\n' "$yellow" "$reset" "$*"
+}
+
+fail() {
+  printf '  %s✗%s %s\n' "$red" "$reset" "$*"
+}
+
+contains() {
+  local needle=$1
+  shift
+  local item
+
+  for item in "$@"; do
+    [[ "$item" == "$needle" ]] && return 0
+  done
+
+  return 1
+}
+
+setup_homebrew_path() {
+  if command -v brew >/dev/null 2>&1; then
+    return 0
+  fi
+
+  if [[ -x /opt/homebrew/bin/brew ]]; then
+    eval "$(/opt/homebrew/bin/brew shellenv)"
+  elif [[ -x /usr/local/bin/brew ]]; then
+    eval "$(/usr/local/bin/brew shellenv)"
+  fi
+}
+
+install_xcode_tools() {
+  if xcode-select -p >/dev/null 2>&1; then
+    ok "Xcode Command Line Tools"
+    return 0
+  fi
+
+  warn "Xcode Command Line Tools missing"
+  info "opening installer: xcode-select --install"
+  xcode-select --install >/dev/null 2>&1 || true
+  warn "finish Xcode installer, then rerun ./dotfiles install"
+  return 1
+}
+
+install_homebrew() {
+  setup_homebrew_path
+
+  if command -v brew >/dev/null 2>&1; then
+    ok "Homebrew: $(command -v brew)"
+    return 0
+  fi
+
+  warn "Homebrew missing"
+  info "installing Homebrew from brew.sh"
+  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+  setup_homebrew_path
+
+  if command -v brew >/dev/null 2>&1; then
+    ok "Homebrew: $(command -v brew)"
+  else
+    fail "Homebrew install finished but brew is not on PATH"
+    return 1
+  fi
+}
+
+install_prerequisites() {
+  local status=0
+
+  install_xcode_tools || status=1
+  install_homebrew || status=1
+
+  return "$status"
+}
+
+check_prerequisites() {
+  local status=0
+
+  if xcode-select -p >/dev/null 2>&1; then
+    ok "Xcode Command Line Tools"
+  else
+    fail "Xcode Command Line Tools missing"
+    info "install: xcode-select --install"
+    status=1
+  fi
+
+  setup_homebrew_path
+  if command -v brew >/dev/null 2>&1; then
+    ok "Homebrew: $(command -v brew)"
+  else
+    fail "Homebrew missing"
+    info "install: https://brew.sh"
+    status=1
+  fi
+
+  if command -v brew >/dev/null 2>&1 && [[ -x "$(brew --prefix)/bin/bash" ]]; then
+    ok "Homebrew bash: $(brew --prefix)/bin/bash"
+  else
+    fail "Homebrew bash missing"
+    info "install: brew install bash"
+    status=1
+  fi
+
+  return "$status"
+}
+
+brew_formula_installed() {
+  brew list --formula "$1" >/dev/null 2>&1
+}
+
+brew_cask_installed() {
+  local package=$1
+  local token=${package##*/}
+
+  brew list --cask "$package" >/dev/null 2>&1 || brew list --cask "$token" >/dev/null 2>&1
+}
+
+install_brew_formulae() {
+  local packages=(
+    bash
+    neovim tmux fzf ripgrep fd
+    tree-sitter-cli stylua nvm borders
+    kubectl helm krew k9s kubectx
+    go rustup-init
+  )
+  local package
+
+  packages+=("$@")
+
+  if ! command -v brew >/dev/null 2>&1; then
+    warn "skip formulae: Homebrew missing"
+    return 0
+  fi
+
+  for package in "${packages[@]}"; do
+    [[ -n "$package" ]] || continue
+    if brew_formula_installed "$package" || brew_cask_installed "$package"; then
+      ok "brew $package"
+      continue
+    fi
+
+    info "brew install $package"
+    if brew install "$package"; then
+      ok "brew $package"
+    else
+      warn "brew install $package failed"
+    fi
+  done
+}
+
+install_brew_casks() {
+  local casks=(
+    ghostty
+    nikitabobko/tap/aerospace
+    font-jetbrains-mono-nerd-font
+    docker
+  )
+  local package
+
+  if ! command -v brew >/dev/null 2>&1; then
+    warn "skip casks: Homebrew missing"
+    return 0
+  fi
+
+  for package in "${casks[@]}"; do
+    if brew_cask_installed "$package"; then
+      ok "cask $package"
+      continue
+    fi
+
+    if [[ -n "${BREW_CASK_APPS[$package]:-}" && -d "${BREW_CASK_APPS[$package]}" ]]; then
+      warn "$package app not brew-managed: ${BREW_CASK_APPS[$package]}"
+      continue
+    fi
+
+    info "brew install --cask $package"
+    if brew install --cask "$package"; then
+      ok "cask $package"
+    else
+      warn "brew install --cask $package failed"
+    fi
+  done
+}
+
+check_unmanaged_cask_apps() {
+  local casks=(ghostty nikitabobko/tap/aerospace font-jetbrains-mono-nerd-font docker)
+  local package
+
+  for package in "${casks[@]}"; do
+    if brew_cask_installed "$package"; then
+      continue
+    fi
+
+    if [[ -n "${BREW_CASK_APPS[$package]:-}" && -d "${BREW_CASK_APPS[$package]}" ]]; then
+      warn "$package app not brew-managed: ${BREW_CASK_APPS[$package]}"
+    fi
+  done
+}
+
+ensure_node_lts() {
+  local nvm_sh=""
+  local default_version
+  local latest_lts
+  local current_npm
+  local latest_npm
+
+  if command -v brew >/dev/null 2>&1; then
+    nvm_sh="$(brew --prefix nvm 2>/dev/null)/nvm.sh"
+  fi
+
+  if [[ ! -s "$nvm_sh" ]]; then
+    warn "skip Node LTS: nvm not installed"
+    return 0
+  fi
+
+  export NVM_DIR="$HOME/.nvm"
+  mkdir -p "$NVM_DIR"
+  # shellcheck disable=SC1090
+  source "$nvm_sh"
+
+  default_version=$(nvm version default 2>/dev/null || true)
+  if [[ "$default_version" == "N/A" || -z "$default_version" ]]; then
+    info "nvm install --lts"
+    nvm install --lts
+    nvm alias default 'lts/*'
+  fi
+
+  nvm use default >/dev/null
+
+  latest_lts=$(nvm version-remote --lts 2>/dev/null || true)
+  if [[ -n "$latest_lts" && "$latest_lts" != "N/A" && "$(node --version)" != "$latest_lts" ]]; then
+    info "nvm install --lts --reinstall-packages-from=default"
+    nvm install --lts --reinstall-packages-from=default
+    nvm alias default 'lts/*'
+    nvm use default >/dev/null
+  fi
+
+  current_npm=$(npm --version 2>/dev/null || true)
+  latest_npm=$(npm view npm version 2>/dev/null || true)
+  if [[ -n "$latest_npm" && "$current_npm" != "$latest_npm" ]]; then
+    info "npm install -g npm@latest"
+    npm install -g npm@latest
+    hash -r 2>/dev/null || true
+  fi
+
+  ok "node $(node --version), npm $(npm --version) via nvm"
+}
+
+ensure_rust() {
+  if command -v cargo >/dev/null 2>&1; then
+    ok "cargo $(cargo --version | awk '{print $2}')"
+    return 0
+  fi
+
+  if ! command -v rustup-init >/dev/null 2>&1; then
+    warn "skip Rust: rustup-init not found"
+    return 0
+  fi
+
+  info "rustup-init -y --no-modify-path"
+  rustup-init -y --no-modify-path
+  export PATH="$HOME/.cargo/bin:$PATH"
+  ok "Rust installed"
+}
+
+ensure_bun() {
+  if command -v bun >/dev/null 2>&1; then
+    ok "bun $(bun --version)"
+    return 0
+  fi
+
+  if ! command -v curl >/dev/null 2>&1; then
+    warn "skip Bun: curl not found"
+    return 0
+  fi
+
+  info "install Bun"
+  curl -fsSL https://bun.sh/install | bash
+  export PATH="$HOME/.bun/bin:$PATH"
+
+  if command -v bun >/dev/null 2>&1; then
+    ok "bun $(bun --version)"
+  else
+    warn "Bun install finished but bun is not on PATH"
+  fi
+}
+
+check_programming_runtimes() {
+  local status=0
+  local nvm_sh=""
+
+  if command -v go >/dev/null 2>&1; then
+    ok "$(go version)"
+  else
+    fail "go missing"
+    status=1
+  fi
+
+  if command -v bun >/dev/null 2>&1; then
+    ok "bun $(bun --version)"
+  else
+    fail "bun missing"
+    status=1
+  fi
+
+  if command -v brew >/dev/null 2>&1; then
+    nvm_sh="$(brew --prefix nvm 2>/dev/null)/nvm.sh"
+  fi
+
+  if [[ -s "$nvm_sh" ]]; then
+    export NVM_DIR="$HOME/.nvm"
+    mkdir -p "$NVM_DIR"
+    # shellcheck disable=SC1090
+    source "$nvm_sh"
+    nvm use default >/dev/null
+    ok "nvm installed"
+  else
+    fail "nvm missing"
+    status=1
+  fi
+
+  if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
+    ok "node $(node --version), npm $(npm --version)"
+    if npm doctor >/dev/null 2>&1; then
+      ok "npm doctor"
+    else
+      fail "npm doctor failed"
+      status=1
+    fi
+  else
+    fail "node/npm missing"
+    status=1
+  fi
+
+  if command -v cargo >/dev/null 2>&1; then
+    ok "cargo $(cargo --version | awk '{print $2}')"
+  else
+    fail "cargo missing"
+    status=1
+  fi
+
+  return "$status"
+}
+
+cleanup_brew_cache() {
+  if ! command -v brew >/dev/null 2>&1; then
+    return 0
+  fi
+
+  info "brew cleanup --prune=all"
+  brew cleanup --prune=all >/dev/null || warn "brew cleanup failed"
+  ok "brew cache cleaned"
+}
+
+check_tools() {
+  local core=(git nvim tmux fzf rg fd)
+  local optional=(kubectl helm k9s docker aerospace borders stylua tree-sitter)
+  local missing_core=()
+  local missing_optional=()
+  local tool
+
+  for tool in "${core[@]}"; do
+    command -v "$tool" >/dev/null 2>&1 || missing_core+=("$tool")
+  done
+
+  for tool in "${optional[@]}"; do
+    command -v "$tool" >/dev/null 2>&1 || missing_optional+=("$tool")
+  done
+
+  if ((${#missing_core[@]})); then
+    fail "missing core tools: ${missing_core[*]}"
+  else
+    ok "core tools present"
+  fi
+
+  if ((${#missing_optional[@]})); then
+    warn "missing optional tools: ${missing_optional[*]}"
+  fi
+
+  ((${#missing_core[@]} == 0))
+}
+
+tracked_brew_packages() {
+  printf '%s\n' \
+    bash neovim tmux fzf ripgrep fd tree-sitter-cli stylua nvm borders \
+    kubectl helm krew k9s kubectx go rustup-init ghostty aerospace \
+    font-jetbrains-mono-nerd-font docker
+}
+
+get_tracked_brew_outdated() {
+  local tracked=()
+  local outdated=()
+  local package
+
+  mapfile -t tracked < <(tracked_brew_packages)
+
+  while IFS= read -r package; do
+    [[ -n "$package" ]] || continue
+    contains "$package" "${tracked[@]}" && outdated+=("$package")
+  done < <(HOMEBREW_NO_AUTO_UPDATE=1 brew outdated --quiet 2>/dev/null || true)
+
+  if ((${#outdated[@]})); then
+    printf '%s\n' "${outdated[@]}"
+  fi
+}
+
+upgrade_tracked_brew_packages() {
+  local outdated=()
+  local package
+
+  setup_homebrew_path
+  if ! command -v brew >/dev/null 2>&1; then
+    warn "skip upgrades: brew not found"
+    return 0
+  fi
+
+  mapfile -t outdated < <(get_tracked_brew_outdated)
+  if ((${#outdated[@]} == 0)); then
+    ok "tracked brew packages current"
+    return 0
+  fi
+
+  for package in "${outdated[@]}"; do
+    if brew_formula_installed "$package"; then
+      info "brew upgrade $package"
+      brew upgrade "$package" && ok "upgraded $package" || warn "upgrade $package failed"
+    elif brew_cask_installed "$package"; then
+      info "brew upgrade --cask $package"
+      brew upgrade --cask "$package" && ok "upgraded $package" || warn "upgrade $package failed"
+    fi
+  done
+}
+
+check_brew_outdated() {
+  local outdated=()
+
+  setup_homebrew_path
+  if ! command -v brew >/dev/null 2>&1; then
+    warn "skip outdated check: brew not found"
+    return 0
+  fi
+
+  mapfile -t outdated < <(get_tracked_brew_outdated)
+  if ((${#outdated[@]})); then
+    warn "outdated tracked brew packages: ${outdated[*]}"
+    doctor_fix_needed=1
+  else
+    ok "tracked brew packages current"
+  fi
+}
+
+ensure_dirs() {
+  mkdir -p \
+    "$HOME/.config" \
+    "$HOME/.local/bin" \
+    "$HOME/.local/share/zsh/site-functions" \
+    "$HOME/.local/state/zsh" \
+    "$HOME/.cache/zsh" \
+    "$HOME/.nvm"
+}
+
+backup_path() {
+  local target=$1
+
+  mkdir -p "$backup_dir"
+  mv "$target" "$backup_dir/$(basename "$target")"
+  backup_used=1
+  info "backup $target -> $backup_dir/$(basename "$target")"
+}
+
+link_path() {
+  local source=$1
+  local target=$2
+  local parent
+
+  parent=$(dirname "$target")
+  mkdir -p "$parent"
+
+  if [[ -L "$target" ]]; then
+    if [[ "$target" -ef "$source" ]]; then
+      ok "$target"
+      return
+    fi
+    rm "$target"
+  elif [[ -e "$target" ]]; then
+    backup_path "$target"
+  fi
+
+  ln -s "$source" "$target"
+  ok "$target -> $source"
+}
+
+install_tpm() {
+  local tpm_dir="$HOME/.tmux/plugins/tpm"
+
+  if [[ -d "$tpm_dir/.git" ]]; then
+    ok "TPM installed"
+    return
+  fi
+
+  if [[ -e "$tpm_dir" ]]; then
+    warn "$tpm_dir exists but is not git checkout"
+    return
+  fi
+
+  if ! command -v git >/dev/null 2>&1; then
+    warn "skip TPM: git not found"
+    return
+  fi
+
+  mkdir -p "$(dirname "$tpm_dir")"
+  git clone https://github.com/tmux-plugins/tpm "$tpm_dir"
+  ok "TPM installed"
+}
+
+install_tmux_plugins() {
+  local installer="$HOME/.tmux/plugins/tpm/bin/install_plugins"
+
+  if [[ ! -x "$installer" ]]; then
+    warn "skip tmux plugins: TPM installer missing"
+    return 0
+  fi
+
+  if ! command -v tmux >/dev/null 2>&1; then
+    warn "skip tmux plugins: tmux not found"
+    return 0
+  fi
+
+  "$installer" >/dev/null 2>&1 || warn "tmux plugin install failed; open tmux and press prefix + I"
+  ok "tmux plugins checked"
+}
+
+write_completion() {
+  local command_name=$1
+  local completion_file=$2
+  shift 2
+
+  if ! command -v "$command_name" >/dev/null 2>&1; then
+    return 0
+  fi
+
+  if "$@" > "$completion_file" 2>/dev/null; then
+    ok "completion $(basename "$completion_file")"
+  else
+    rm -f "$completion_file"
+    warn "completion $(basename "$completion_file") failed"
+  fi
+}
+
+write_krew_completion() {
+  local completions_dir=$1
+  local completion_file="$completions_dir/_kubectl_krew"
+
+  if ! kubectl krew version >/dev/null 2>&1; then
+    return 0
+  fi
+
+  if kubectl krew completion zsh > "$completion_file" 2>/dev/null; then
+    ok "completion $(basename "$completion_file")"
+  else
+    rm -f "$completion_file"
+  fi
+}
+
+install_zsh_completions() {
+  local completions_dir="$HOME/.local/share/zsh/site-functions"
+
+  write_completion kubectl "$completions_dir/_kubectl" kubectl completion zsh
+  write_completion helm "$completions_dir/_helm" helm completion zsh
+  write_completion k9s "$completions_dir/_k9s" k9s completion zsh
+  write_krew_completion "$completions_dir"
+}
+
+install_links() {
+  section "Link dotfiles"
+  link_path "$repo_dir/nvim" "$HOME/.config/nvim"
+  link_path "$repo_dir/ghostty" "$HOME/.config/ghostty"
+  link_path "$repo_dir/aerospace" "$HOME/.config/aerospace"
+  link_path "$repo_dir/.zshrc" "$HOME/.zshrc"
+  link_path "$repo_dir/.zprofile" "$HOME/.zprofile"
+  link_path "$repo_dir/.ideavimrc" "$HOME/.ideavimrc"
+  link_path "$repo_dir/tmux/.tmux.conf" "$HOME/.tmux.conf"
+
+  section "Link scripts"
+  local script
+  for script in "$repo_dir"/bin/*; do
+    [[ -f "$script" ]] || continue
+    chmod +x "$script"
+    link_path "$script" "$HOME/.local/bin/$(basename "$script")"
+  done
+}
+
+install_dotfiles() {
+  section "Prerequisites"
+  install_prerequisites || warn "some prerequisites still need manual finish"
+
+  section "Create directories"
+  ensure_dirs
+  ok "directories ready"
+
+  section "Install Homebrew packages"
+  install_brew_formulae "$@"
+  install_brew_casks
+
+  section "Upgrade tracked Homebrew packages"
+  upgrade_tracked_brew_packages
+
+  section "Language runtimes"
+  ensure_node_lts
+  ensure_rust
+  ensure_bun
+  check_programming_runtimes || true
+
+  install_links
+
+  section "Install helpers"
+  install_tpm
+  install_tmux_plugins
+
+  section "Generate completions"
+  install_zsh_completions
+
+  section "Check tools"
+  check_tools || true
+
+  section "Cleanup"
+  cleanup_brew_cache
+
+  if (( backup_used )); then
+    section "Backups"
+    info "$backup_dir"
+  fi
+
+  section "Done"
+}
+
+check_dir() {
+  local dir=$1
+
+  if [[ -d "$dir" ]]; then
+    ok "$dir"
+    return 0
+  fi
+
+  fail "$dir"
+  return 1
+}
+
+check_link() {
+  local source=$1
+  local target=$2
+
+  if [[ -L "$target" && "$target" -ef "$source" ]]; then
+    ok "$target"
+    return 0
+  fi
+
+  if [[ -L "$target" ]]; then
+    fail "$target -> $(readlink "$target") (expected $source)"
+  elif [[ -e "$target" ]]; then
+    fail "$target is not symlink"
+  else
+    fail "$target missing"
+  fi
+
+  return 1
+}
+
+check_completion() {
+  local command_name=$1
+  local completion_file=$2
+
+  if ! command -v "$command_name" >/dev/null 2>&1; then
+    return 0
+  fi
+
+  if [[ -s "$completion_file" ]]; then
+    ok "completion $(basename "$completion_file")"
+    return 0
+  fi
+
+  missing_completions+=("$(basename "$completion_file")")
+  return 0
+}
+
+doctor() {
+  local status=0
+  local script
+
+  section "Prerequisites"
+  check_prerequisites || status=1
+
+  section "Tools"
+  check_tools || status=1
+
+  section "Programming runtimes"
+  check_programming_runtimes || status=1
+
+  section "Updates"
+  check_brew_outdated
+
+  section "Non-brew app installs"
+  check_unmanaged_cask_apps
+
+  section "Directories"
+  check_dir "$HOME/.config" || status=1
+  check_dir "$HOME/.local/bin" || status=1
+  check_dir "$HOME/.local/share/zsh/site-functions" || status=1
+  check_dir "$HOME/.local/state/zsh" || status=1
+  check_dir "$HOME/.cache/zsh" || status=1
+  check_dir "$HOME/.nvm" || status=1
+
+  section "Links"
+  check_link "$repo_dir/nvim" "$HOME/.config/nvim" || status=1
+  check_link "$repo_dir/ghostty" "$HOME/.config/ghostty" || status=1
+  check_link "$repo_dir/aerospace" "$HOME/.config/aerospace" || status=1
+  check_link "$repo_dir/.zshrc" "$HOME/.zshrc" || status=1
+  check_link "$repo_dir/.zprofile" "$HOME/.zprofile" || status=1
+  check_link "$repo_dir/.ideavimrc" "$HOME/.ideavimrc" || status=1
+  check_link "$repo_dir/tmux/.tmux.conf" "$HOME/.tmux.conf" || status=1
+
+  for script in "$repo_dir"/bin/*; do
+    [[ -f "$script" ]] || continue
+    check_link "$script" "$HOME/.local/bin/$(basename "$script")" || status=1
+  done
+
+  section "TPM"
+  if [[ -d "$HOME/.tmux/plugins/tpm/.git" ]]; then
+    ok "$HOME/.tmux/plugins/tpm"
+  else
+    fail "$HOME/.tmux/plugins/tpm missing"
+    status=1
+  fi
+
+  section "Completions"
+  local missing_completions=()
+  check_completion kubectl "$HOME/.local/share/zsh/site-functions/_kubectl"
+  check_completion helm "$HOME/.local/share/zsh/site-functions/_helm"
+  check_completion k9s "$HOME/.local/share/zsh/site-functions/_k9s"
+  if ((${#missing_completions[@]})); then
+    warn "missing completions: ${missing_completions[*]}"
+    doctor_fix_needed=1
+  fi
+
+  section "Summary"
+  if (( status == 0 )); then
+    ok "doctor passed"
+  else
+    fail "doctor failed"
+  fi
+
+  if (( doctor_fix_needed )); then
+    info "fix: ./dotfiles install"
+  fi
+
+  return "$status"
+}
+
+usage() {
+  printf 'usage: %s [install [brew-package...]]|doctor\n' "$0"
+}
+
+case "${1:-install}" in
+  install)
+    shift || true
+    install_dotfiles "$@"
+    ;;
+  doctor)
+    doctor
+    ;;
+  -h|--help|help)
+    usage
+    ;;
+  *)
+    usage
+    exit 2
+    ;;
+esac

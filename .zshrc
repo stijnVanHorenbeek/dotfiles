@@ -49,10 +49,17 @@ path=(
   $path
 )
 
+# Colors
+export CLICOLOR=1
+# BSD ls order: directory, symlink, socket, pipe, executable, block, char, setuid, setgid, sticky-writable, other-writable
+export LSCOLORS="ExFxBxDxCxEgEdxbxgxcxd"
+export LS_COLORS="di=1;34:ln=1;36:so=35:pi=33:ex=32:bd=34;46:cd=34;43:su=30;41:sg=30;46:tw=30;42:ow=30;43"
+
 # Aliases
 alias vi="nvim"
 alias vim="nvim"
 alias dotnot="dotnet"
+alias lsa="ls -la"
 
 # Completion: native zsh only. Cache outside $HOME root.
 fpath=("$HOME/.local/share/zsh/site-functions" $fpath)
@@ -76,7 +83,10 @@ fi
 export NVM_DIR="$HOME/.nvm"
 _load_nvm() {
   unset -f nvm node npm npx corepack 2>/dev/null
-  [[ -s /opt/homebrew/opt/nvm/nvm.sh ]] && source /opt/homebrew/opt/nvm/nvm.sh
+  if [[ -s /opt/homebrew/opt/nvm/nvm.sh ]]; then
+    source /opt/homebrew/opt/nvm/nvm.sh
+    nvm use default --silent >/dev/null
+  fi
 }
 nvm() { _load_nvm; nvm "$@"; }
 node() { _load_nvm; node "$@"; }

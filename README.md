@@ -23,54 +23,46 @@ Personal macOS development environment. Files in this repository are linked into
 - Generated zsh completion cache lives in `~/.cache/zsh/zcompdump`.
 - Top-level shell state like `~/.zcompdump*`, `~/.zhistory`, and `~/.zsh_history` should not exist.
 
-Generate completions once into the right directory instead of sourcing them on every shell startup:
+Generate completions once into the right directory instead of sourcing them on every shell startup (for example, write kubectl completion output to `~/.local/share/zsh/site-functions/_kubectl`).
+
+## Install
+
+Fresh Mac:
 
 ```sh
-kubectl completion zsh > ~/.local/share/zsh/site-functions/_kubectl
+git clone <repo> ~/repositories/personal/dotfiles
+cd ~/repositories/personal/dotfiles
+./dotfiles install
 ```
 
-## Requirements
+If `git` is not available yet, run `xcode-select --install` first and retry after the installer finishes.
 
-Core tools:
+Install extra Homebrew packages in same pass:
 
 ```sh
-brew install neovim tmux fzf ripgrep fd tree-sitter-cli stylua
+./dotfiles install dotnet
 ```
 
-Optional tools used by this config:
+Check current machine state:
 
 ```sh
-brew install nvm borders
-brew install --cask ghostty nikitabobko/tap/aerospace font-jetbrains-mono-nerd-font
+./dotfiles doctor
 ```
 
-Tmux plugins use TPM. Install it once:
+The script is idempotent. It:
 
-```sh
-git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
-```
-
-Then start tmux and press `prefix + I` to install plugins.
-
-## Install links
-
-From repository root:
-
-```sh
-mkdir -p ~/.config ~/.local/bin
-
-ln -sfn "$PWD/nvim" ~/.config/nvim
-ln -sfn "$PWD/ghostty" ~/.config/ghostty
-ln -sfn "$PWD/aerospace" ~/.config/aerospace
-ln -sfn "$PWD/.zshrc" ~/.zshrc
-ln -sfn "$PWD/.zprofile" ~/.zprofile
-ln -sfn "$PWD/.ideavimrc" ~/.ideavimrc
-ln -sfn "$PWD/tmux/.tmux.conf" ~/.tmux.conf
-
-for script in "$PWD"/bin/*; do
-  ln -sfn "$script" ~/.local/bin/"$(basename "$script")"
-done
-```
+- installs/checks Xcode Command Line Tools and Homebrew
+- installs tracked Homebrew formulae and casks used by this config
+- accepts extra Homebrew packages after `install`, for example `./dotfiles install dotnet`
+- installs programming runtimes by default: Go, Rust (`cargo` via `rustup-init`), Node LTS through `nvm`, and Bun via bun.sh
+- installs TPM and tmux plugins when missing
+- generates zsh completions for installed Kubernetes tools
+- creates required XDG/local directories
+- links dotfiles and config directories
+- links repo `bin/*` into `~/.local/bin`
+- backs up existing non-symlink targets into `~/.dotfiles-backup-*`
+- reports outdated tracked Homebrew packages in `doctor` without upgrading them
+- runs `brew cleanup --prune=all` at end of `install`
 
 ## Neovim
 
