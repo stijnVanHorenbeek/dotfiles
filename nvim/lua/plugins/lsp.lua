@@ -30,6 +30,23 @@ vim.filetype.add({
 	},
 })
 
+vim.api.nvim_create_autocmd({ "BufRead", "BufNewFile" }, {
+	group = vim.api.nvim_create_augroup("stijn-filetypes", { clear = true }),
+	pattern = { "*.yaml", "*.yml", "*.tpl" },
+	callback = function(args)
+		local path = vim.api.nvim_buf_get_name(args.buf)
+		local dir = vim.fs.dirname(path)
+		if not dir then
+			return
+		end
+
+		local chart = vim.fs.find("Chart.yaml", { path = dir, upward = true, type = "file" })[1]
+		if chart and path:match("/templates/") then
+			vim.bo[args.buf].filetype = "helm"
+		end
+	end,
+})
+
 local capabilities = require("blink.cmp").get_lsp_capabilities()
 vim.lsp.config("*", { capabilities = capabilities })
 
@@ -161,6 +178,31 @@ vim.lsp.config("helm_ls", {
 	root_markers = { "Chart.yaml" },
 	single_file_support = false,
 })
+
+local yaml_schemas = require("schemastore").yaml.schemas()
+yaml_schemas["https://raw.githubusercontent.com/microsoft/azure-pipelines-vscode/master/service-schema.json"] = {
+	"azure-pipelines.yml",
+	"azure-pipelines.yaml",
+	"azure-pipelines-*.yml",
+	"azure-pipelines-*.yaml",
+	"*-ci.yml",
+	"*-ci.yaml",
+	"*-cd.yml",
+	"*-cd.yaml",
+	"*-pr-ci.yml",
+	"*-pr-ci.yaml",
+	"*-release.yml",
+	"*-release.yaml",
+	"*-template.yml",
+	"*-template.yaml",
+	"**/_templates/**/*.yml",
+	"**/_templates/**/*.yaml",
+	".azuredevops/**/*.yml",
+	".azuredevops/**/*.yaml",
+	"pipelines/**/*.yml",
+	"pipelines/**/*.yaml",
+}
+
 vim.lsp.config("yamlls", {
 	settings = {
 		yaml = {
@@ -168,7 +210,7 @@ vim.lsp.config("yamlls", {
 			completion = true,
 			hover = true,
 			schemaStore = { enable = false, url = "" },
-			schemas = require("schemastore").yaml.schemas(),
+			schemas = yaml_schemas,
 		},
 	},
 })
