@@ -14,6 +14,10 @@ require("which-key").setup({
 		{ "<leader>s", group = "[S]earch", mode = { "n", "v" } },
 		{ "<leader>c", group = "[C]onflict" },
 		{ "<leader>g", group = "[G]it" },
+		{ "<leader>o", group = "[O]rg" },
+		{ "<leader>oi", group = "[O]rg [I]nsert/date" },
+		{ "<leader>ol", group = "[O]rg [L]inks" },
+		{ "<leader>on", group = "[O]rg [N]otes" },
 		{ "<leader>t", group = "[T]oggle" },
 	},
 })
