@@ -52,5 +52,6 @@ vim.api.nvim_create_autocmd("FileType", {
 		)
 		vim.keymap.set("n", "<leader>os", org_action("org_mappings.org_schedule"), opts("[O]rg [S]chedule"))
 		vim.keymap.set("n", "<leader>od", org_action("org_mappings.org_deadline"), opts("[O]rg [D]eadline"))
+		vim.keymap.set("n", "<leader>op", org_action("org_mappings.outline_up_heading"), opts("[O]rg goto [P]arent"))
 	end,
 })
