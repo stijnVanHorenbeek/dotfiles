@@ -1,0 +1,2 @@
+-- Plugin modules land here phase by phase.
+-- Phase 1 intentionally boots without plugins.
