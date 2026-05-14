@@ -26,9 +26,31 @@ require("orgmode").setup({
 	},
 })
 
-vim.keymap.set("n", "<leader>oa", function()
-	require("orgmode").action("agenda.prompt")
-end, { desc = "[O]rg [A]genda" })
-vim.keymap.set("n", "<leader>oc", function()
-	require("orgmode").action("capture.prompt")
-end, { desc = "[O]rg [C]apture" })
+local function org_action(action)
+	return function()
+		require("orgmode").action(action)
+	end
+end
+
+vim.keymap.set("n", "<leader>oa", org_action("agenda.prompt"), { desc = "[O]rg [A]genda" })
+vim.keymap.set("n", "<leader>oc", org_action("capture.prompt"), { desc = "[O]rg [C]apture" })
+
+vim.api.nvim_create_autocmd("FileType", {
+	group = vim.api.nvim_create_augroup("stijn-org-aliases", { clear = true }),
+	pattern = "org",
+	callback = function(args)
+		local opts = function(desc)
+			return { buffer = args.buf, desc = desc }
+		end
+
+		vim.keymap.set("n", "<leader>ot", org_action("org_mappings.todo_next_state"), opts("[O]rg [T]odo next state"))
+		vim.keymap.set(
+			"n",
+			"<leader>oT",
+			org_action("org_mappings.todo_prev_state"),
+			opts("[O]rg [T]odo previous state")
+		)
+		vim.keymap.set("n", "<leader>os", org_action("org_mappings.org_schedule"), opts("[O]rg [S]chedule"))
+		vim.keymap.set("n", "<leader>od", org_action("org_mappings.org_deadline"), opts("[O]rg [D]eadline"))
+	end,
+})
