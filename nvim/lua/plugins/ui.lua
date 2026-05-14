@@ -13,7 +13,6 @@ require("which-key").setup({
 	spec = {
 		{ "<leader>s", group = "[S]earch", mode = { "n", "v" } },
 		{ "<leader>g", group = "[G]it" },
-		{ "<leader>h", group = "[H]arpoon" },
 		{ "<leader>t", group = "[T]oggle" },
 	},
 })
