@@ -8,6 +8,10 @@ end
 
 local treesitter = require("nvim-treesitter")
 
+treesitter.setup({
+	install_dir = vim.fs.joinpath(vim.fn.stdpath("data"), "site"),
+})
+
 local desired_parsers = {
 	"bash",
 	"c",
@@ -38,7 +42,19 @@ local parsers = vim.tbl_filter(function(parser)
 	return vim.tbl_contains(available, parser)
 end, desired_parsers)
 
-treesitter.install(parsers)
+local installed_parsers = treesitter.get_installed("parsers")
+local installed_queries = treesitter.get_installed("queries")
+
+local missing_parsers = vim.tbl_filter(function(parser)
+	return not vim.tbl_contains(installed_parsers, parser)
+end, parsers)
+
+local missing_queries = vim.tbl_filter(function(parser)
+	return vim.tbl_contains(installed_parsers, parser) and not vim.tbl_contains(installed_queries, parser)
+end, parsers)
+
+treesitter.install(missing_parsers)
+treesitter.install(missing_queries, { force = true })
 
 local function start(buf, language)
 	if not vim.treesitter.language.add(language) then
@@ -60,11 +76,13 @@ vim.api.nvim_create_autocmd("FileType", {
 			return
 		end
 
-		local installed = treesitter.get_installed("parsers")
-		if vim.tbl_contains(installed, language) then
+		local parser_installed = vim.tbl_contains(treesitter.get_installed("parsers"), language)
+		local query_installed = vim.tbl_contains(treesitter.get_installed("queries"), language)
+
+		if parser_installed and query_installed then
 			start(args.buf, language)
 		elseif vim.tbl_contains(available, language) then
-			treesitter.install(language):await(function()
+			treesitter.install(language, { force = parser_installed and not query_installed }):await(function()
 				start(args.buf, language)
 			end)
 		else
