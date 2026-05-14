@@ -27,4 +27,4 @@ vim.schedule(function()
 	vim.o.clipboard = "unnamedplus"
 end)
 
-vim.lsp.set_log_level("ERROR")
+vim.lsp.log.set_level("ERROR")
