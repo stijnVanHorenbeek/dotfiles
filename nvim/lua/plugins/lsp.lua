@@ -6,7 +6,6 @@ if
 		pack.gh("mason-org/mason.nvim"),
 		pack.gh("mason-org/mason-lspconfig.nvim"),
 		pack.gh("WhoIsSethDaniel/mason-tool-installer.nvim"),
-		pack.gh("j-hui/fidget.nvim"),
 		pack.gh("folke/lazydev.nvim"),
 		pack.gh("b0o/schemastore.nvim"),
 		pack.gh("seblyng/roslyn.nvim"),
@@ -14,8 +13,6 @@ if
 then
 	return
 end
-
-require("fidget").setup({})
 
 require("lazydev").setup({
 	library = {
