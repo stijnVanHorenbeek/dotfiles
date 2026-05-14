@@ -57,13 +57,13 @@ treesitter.install(missing_parsers)
 treesitter.install(missing_queries, { force = true })
 
 local function start(buf, language)
-	if not vim.treesitter.language.add(language) then
+	if not vim.api.nvim_buf_is_valid(buf) or not vim.treesitter.language.add(language) then
 		return
 	end
 
 	vim.treesitter.start(buf, language)
 
-	if vim.treesitter.query.get(language, "indents") then
+	if vim.api.nvim_buf_is_valid(buf) and vim.treesitter.query.get(language, "indents") then
 		vim.bo[buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
 	end
 end
@@ -82,8 +82,9 @@ vim.api.nvim_create_autocmd("FileType", {
 		if parser_installed and query_installed then
 			start(args.buf, language)
 		elseif vim.tbl_contains(available, language) then
+			local bufnr = args.buf
 			treesitter.install(language, { force = parser_installed and not query_installed }):await(function()
-				start(args.buf, language)
+				start(bufnr, language)
 			end)
 		else
 			start(args.buf, language)
