@@ -1,0 +1,8 @@
+theme = rose-pine
+font-family = "JetBrainsMono Nerd Font Mono"
+cursor-color = ffffff
+background = 000000
+macos-titlebar-style = hidden
+cursor-style-blink = true
+background-opacity = 0.9
+background-blur = true

@@ -1,0 +1,20 @@
+# This is Git's per-user configuration file.
+[user]
+	email = stijn.van.horenbeek@outlook.com
+	name = Stijn
+
+[credential]
+    helper = manager
+
+[init]
+	defaultBranch = master
+[push]
+	autoSetupRemote = true
+[core]
+	autocrlf = input
+	excludesFile = /Users/stijn/.config/git/ignore
+
+[includeIf "gitdir:~/repositories/work/"]
+    path = ~/.work/gitconfig
+[includeIf "gitdir:~/repositories/personal/"]
+    path = ~/repositories/personal/.gitconfig-personal

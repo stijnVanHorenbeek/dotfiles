@@ -1,0 +1,35 @@
+# macOS / editor noise
+.DS_Store
+*.swp
+*.swo
+*~
+
+# backups and local throwaways
+*.bak
+*.backup
+*_bak
+*_backup
+potato.*
+
+# secrets / machine auth
+.env
+.env.*
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+.npmrc
+gh/hosts.yml
+
+# generated shell state
+.zcompdump*
+.zhistory
+.zsh_history
+.bash_history
+.lesshst
+.viminfo
+
+# dependency caches
+node_modules/
+.cache/
+.local/

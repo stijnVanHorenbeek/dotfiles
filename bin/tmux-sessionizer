@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+roots=(
+    "$HOME"
+    "$HOME/repositories/personal"
+    "$HOME/repositories/work"
+    "$HOME/.local/bin"
+)
+
+list_dirs() {
+    local dotglob_state
+    dotglob_state=$(shopt -p dotglob)
+    shopt -s dotglob
+
+    for root in "${roots[@]}"; do
+        [[ -d "$root" ]] || continue
+        for dir in "$root"/*/; do
+            [[ -d "$dir" ]] && printf '%s\n' "${dir%/}"
+        done
+    done
+
+    eval "$dotglob_state"
+}
+
+if [[ $# -eq 1 ]]; then
+    selected="$1"
+else
+    selected=$(list_dirs | sed "s|^$HOME|~|" | fzf --tmux --layout reverse --border)
+    [[ -z "$selected" ]] && exit 0
+    [[ "$selected" == ~* ]] && selected="$HOME${selected:1}"
+fi
+
+selected_name=$(basename "$selected" | tr -c '[:alnum:]_-' '_')
+
+if ! tmux has-session -t "$selected_name" 2>/dev/null; then
+    tmux new-session -ds "$selected_name" -c "$selected"
+fi
+
+if [[ -z "${TMUX:-}" ]]; then
+    tmux attach-session -t "$selected_name"
+else
+    tmux switch-client -t "$selected_name"
+fi

@@ -1,0 +1,1385 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+# <script_name>
+#
+# Personal Git worktree manager built around a bare-repo + worktrees model.
+#
+# Usage examples:
+#   <script_name> add git@github.com:org/foo.git
+#   <script_name> add --file repos.txt
+#   <script_name> create foo feature/x           # tracks origin/feature/x if it exists
+#   <script_name> create foo feature/x --local   # create new local-only branch
+#   <script_name> create foo feat-x --from feat/foo --local
+#   <script_name> list
+#   <script_name> --root ~/code/worktrees default-branch foo
+#   <script_name> --context work add git@github.com:org/foo.git
+#
+# Root precedence:
+#   1) --root <path>
+#   2) WORKTREE_ROOT
+#   3) --context / WORKTREE_CONTEXT defaults
+#   4) inferred from current directory (work/personal)
+#   5) personal context root
+#
+# Context root overrides:
+#   WORKTREE_WORK_ROOT      (default: ~/repositories/work)
+#   WORKTREE_PERSONAL_ROOT  (default: ~/repositories/personal)
+
+FORCE=0
+DRY_RUN=0
+ROOT_OVERRIDE=""
+CONTEXT_OVERRIDE=""
+ROOT_DIR=""
+
+# Defaults (edit these to change out-of-the-box behavior)
+DEFAULT_CONTEXT_WORK="work"
+DEFAULT_CONTEXT_PERSONAL="personal"
+DEFAULT_FALLBACK_CONTEXT="$DEFAULT_CONTEXT_PERSONAL"
+DEFAULT_WORK_ROOT="~/repositories/work"
+DEFAULT_PERSONAL_ROOT="~/repositories/personal"
+DEFAULT_DRY_RUN_BRANCH="master"
+SCRIPT_NAME="$(basename -- "${BASH_SOURCE[0]}")"
+
+COLOR_INFO=""
+COLOR_WARN=""
+COLOR_ERROR=""
+COLOR_DIM=""
+COLOR_RESET=""
+
+on_error() {
+  local exit_code="$?"
+  log_error "Command failed with exit code ${exit_code} at line ${BASH_LINENO[0]}: ${BASH_COMMAND}"
+  exit "$exit_code"
+}
+
+trap on_error ERR
+
+init_colors() {
+  # Enable colors on interactive terminals unless NO_COLOR is set.
+  if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
+    COLOR_INFO=$'\033[32m'
+    COLOR_WARN=$'\033[33m'
+    COLOR_ERROR=$'\033[31m'
+    COLOR_DIM=$'\033[2m'
+    COLOR_RESET=$'\033[0m'
+  fi
+}
+
+usage() {
+  cat <<EOF
+Usage:
+  ${SCRIPT_NAME} [global options] <command> [command options]
+  ${SCRIPT_NAME} <command> [command options] [global options]
+
+Global options:
+  --root <path>   Managed repositories root directory
+  --context <n>   Root preset: ${DEFAULT_CONTEXT_WORK} or ${DEFAULT_CONTEXT_PERSONAL}
+  --force         Allow destructive operations
+  --dry-run       Print actions without executing mutations
+  --help          Show this help
+
+Commands:
+  add <remote_url> [remote_url...]
+  add --file <repos.txt>
+  list
+  create [<repo>] <branch> [--name <local-dir>] [--local] [--from <base-branch>]
+  remove [<repo>] [<branch>] [--name <local-dir>]
+  fetch [<repo>]
+  path [<repo>]
+  gitdir [<repo>]
+  default-branch [<repo>]
+
+Layout under root for repo <foo>:
+  <root>/foo/foo.git
+  <root>/foo/<branch>
+
+Context presets:
+  ${DEFAULT_CONTEXT_WORK}      WORKTREE_WORK_ROOT or ${DEFAULT_WORK_ROOT}
+  ${DEFAULT_CONTEXT_PERSONAL}  WORKTREE_PERSONAL_ROOT or ${DEFAULT_PERSONAL_ROOT}
+
+Environment:
+  WORKTREE_ROOT            Explicit root (highest env precedence)
+  WORKTREE_CONTEXT         Context preset (${DEFAULT_CONTEXT_WORK}|${DEFAULT_CONTEXT_PERSONAL})
+  WORKTREE_WORK_ROOT       Override '${DEFAULT_CONTEXT_WORK}' context root
+  WORKTREE_PERSONAL_ROOT   Override '${DEFAULT_CONTEXT_PERSONAL}' context root
+
+When --root/WORKTREE_ROOT and --context/WORKTREE_CONTEXT are not set,
+the script infers context from current directory if possible,
+otherwise it falls back to '${DEFAULT_FALLBACK_CONTEXT}' context.
+
+If <repo> is omitted for create/remove/fetch/path/gitdir/default-branch,
+the script tries to infer it from current directory under the active root.
+
+Create behavior:
+  create <branch>                track origin/<branch> when it exists
+  create <branch> --local        always create from default branch locally
+  create ... --local             fails if origin/<branch> already exists
+  create ... --from <base>       create new branch from <base> instead of default
+
+Examples:
+  ${SCRIPT_NAME} create repo-name feature/foo
+  ${SCRIPT_NAME} create feature/foo            (when run inside repo worktree)
+  ${SCRIPT_NAME} create repo-name feature/foo --local
+  ${SCRIPT_NAME} create repo-name feat-foo-experiment --from feat/foo --local
+  ${SCRIPT_NAME} create repo-name feature/foo --name feature-foo-alt
+
+Input file rules for add --file:
+  - One remote URL per line
+  - Blank lines are ignored
+  - Lines starting with # are ignored
+EOF
+}
+
+log_info() {
+  printf '%s[INFO]%s %s\n' "$COLOR_INFO" "$COLOR_RESET" "$*"
+}
+
+log_warn() {
+  printf '%s[WARN]%s %s\n' "$COLOR_WARN" "$COLOR_RESET" "$*" >&2
+}
+
+log_error() {
+  printf '%s[ERROR]%s %s\n' "$COLOR_ERROR" "$COLOR_RESET" "$*" >&2
+}
+
+run_cmd() {
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    printf '%s[DRY-RUN]%s' "$COLOR_DIM" "$COLOR_RESET"
+    while [[ "$#" -gt 0 ]]; do
+      printf ' %q' "$1"
+      shift
+    done
+    printf '\n'
+    return 0
+  fi
+
+  "$@"
+}
+
+trim() {
+  local value="$1"
+
+  value="${value#"${value%%[![:space:]]*}"}"
+  value="${value%"${value##*[![:space:]]}"}"
+
+  printf '%s' "$value"
+}
+
+dependency_check() {
+  if ! command -v git >/dev/null 2>&1; then
+    log_error "git is required but was not found in PATH"
+    exit 1
+  fi
+}
+
+expand_path() {
+  local input="$1"
+
+  case "$input" in
+    \~)
+      printf '%s' "$HOME"
+      ;;
+    \~/*)
+      printf '%s/%s' "$HOME" "${input#\~/}"
+      ;;
+    *)
+      printf '%s' "$input"
+      ;;
+  esac
+}
+
+absolute_path() {
+  local value="$1"
+  local expanded
+
+  expanded="$(expand_path "$value")"
+  if [[ "$expanded" == /* ]]; then
+    printf '%s' "$expanded"
+  else
+    printf '%s/%s' "$(pwd -P)" "$expanded"
+  fi
+}
+
+resolve_root_dir() {
+  local selected
+  local context_name=""
+  local inferred_context=""
+
+  if [[ -n "$ROOT_OVERRIDE" ]]; then
+    selected="$ROOT_OVERRIDE"
+  elif [[ -n "${WORKTREE_ROOT:-}" ]]; then
+    selected="$WORKTREE_ROOT"
+  else
+    if [[ -n "$CONTEXT_OVERRIDE" ]]; then
+      context_name="$CONTEXT_OVERRIDE"
+    elif [[ -n "${WORKTREE_CONTEXT:-}" ]]; then
+      context_name="$WORKTREE_CONTEXT"
+    else
+      inferred_context="$(detect_context_from_cwd)"
+      context_name="$inferred_context"
+    fi
+
+    case "$context_name" in
+      "$DEFAULT_CONTEXT_WORK")
+        selected="$(context_root_for_name "$DEFAULT_CONTEXT_WORK")"
+        ;;
+      "$DEFAULT_CONTEXT_PERSONAL")
+        selected="$(context_root_for_name "$DEFAULT_CONTEXT_PERSONAL")"
+        ;;
+      "")
+        selected="$(context_root_for_name "$DEFAULT_FALLBACK_CONTEXT")"
+        ;;
+      *)
+        log_error "Unknown context '$context_name' (expected: $DEFAULT_CONTEXT_WORK or $DEFAULT_CONTEXT_PERSONAL)"
+        exit 1
+        ;;
+    esac
+  fi
+
+  ROOT_DIR="$(absolute_path "$selected")"
+}
+
+context_root_for_name() {
+  local context_name="$1"
+
+  case "$context_name" in
+    "$DEFAULT_CONTEXT_WORK")
+      printf '%s' "${WORKTREE_WORK_ROOT:-$DEFAULT_WORK_ROOT}"
+      ;;
+    "$DEFAULT_CONTEXT_PERSONAL")
+      printf '%s' "${WORKTREE_PERSONAL_ROOT:-$DEFAULT_PERSONAL_ROOT}"
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+detect_context_from_cwd() {
+  local cwd
+  local work_root
+  local personal_root
+
+  cwd="$(pwd -P)"
+  work_root="$(absolute_path "$(context_root_for_name "$DEFAULT_CONTEXT_WORK")")"
+  personal_root="$(absolute_path "$(context_root_for_name "$DEFAULT_CONTEXT_PERSONAL")")"
+
+  if [[ "$cwd" == "$work_root" || "$cwd" == "$work_root"/* ]]; then
+    printf '%s' "$DEFAULT_CONTEXT_WORK"
+    return 0
+  fi
+
+  if [[ "$cwd" == "$personal_root" || "$cwd" == "$personal_root"/* ]]; then
+    printf '%s' "$DEFAULT_CONTEXT_PERSONAL"
+    return 0
+  fi
+
+  printf '%s' ""
+}
+
+ensure_root_dir() {
+  if [[ -e "$ROOT_DIR" && ! -d "$ROOT_DIR" ]]; then
+    log_error "Root path exists and is not a directory: $ROOT_DIR"
+    exit 1
+  fi
+
+  if [[ ! -d "$ROOT_DIR" ]]; then
+    log_info "Creating root directory: $ROOT_DIR"
+    run_cmd mkdir -p "$ROOT_DIR"
+  fi
+}
+
+repo_gitdir() {
+  local repo="$1"
+  printf '%s/%s/%s.git' "$ROOT_DIR" "$repo" "$repo"
+}
+
+repo_worktree_root() {
+  local repo="$1"
+  printf '%s/%s' "$ROOT_DIR" "$repo"
+}
+
+branch_to_dir_name() {
+  local branch="$1"
+  # Keep worktree paths flat by replacing branch separators.
+  printf '%s' "${branch//\//-}"
+}
+
+repo_worktree_path() {
+  local repo="$1"
+  local branch="$2"
+  printf '%s/%s' "$(repo_worktree_root "$repo")" "$(branch_to_dir_name "$branch")"
+}
+
+ensure_managed_repo_exists() {
+  local repo="$1"
+  local gitdir
+
+  gitdir="$(repo_gitdir "$repo")"
+  if [[ ! -d "$gitdir" ]]; then
+    log_error "Managed repository not found: $repo"
+    log_error "Expected bare repo: $gitdir"
+    return 1
+  fi
+}
+
+infer_repo_from_cwd() {
+  local cwd
+  local rel
+  local first
+
+  cwd="$(pwd -P)"
+  case "$cwd" in
+    "$ROOT_DIR"/*)
+      rel="${cwd#"$ROOT_DIR"/}"
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+
+  first="${rel%%/*}"
+  if [[ -z "$first" ]]; then
+    return 1
+  fi
+
+  if [[ "$first" == *.git ]]; then
+    first="${first%.git}"
+  fi
+
+  if [[ -d "$(repo_gitdir "$first")" ]]; then
+    printf '%s' "$first"
+    return 0
+  fi
+
+  return 1
+}
+
+derive_project_name() {
+  local remote_url="$1"
+  local cleaned="$remote_url"
+  local segment
+
+  cleaned="${cleaned%/}"
+  segment="${cleaned##*/}"
+  segment="${segment##*:}"
+  segment="${segment%.git}"
+
+  if [[ -z "$segment" ]]; then
+    log_error "Could not derive project name from remote: $remote_url"
+    return 1
+  fi
+
+  printf '%s' "$segment"
+}
+
+configure_fetch_all() {
+  local gitdir="$1"
+  run_cmd git --git-dir="$gitdir" config remote.origin.fetch "+refs/heads/*:refs/remotes/origin/*"
+}
+
+fetch_repo() {
+  local gitdir="$1"
+  configure_fetch_all "$gitdir"
+  run_cmd git --git-dir="$gitdir" fetch origin --prune
+}
+
+detect_default_branch() {
+  local gitdir="$1"
+  local head_ref
+  local ref
+
+  if [[ ! -d "$gitdir" ]]; then
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+      log_warn "Dry-run mode: '$gitdir' does not exist yet; assuming '$DEFAULT_DRY_RUN_BRANCH'"
+      printf '%s' "$DEFAULT_DRY_RUN_BRANCH"
+      return 0
+    fi
+    log_error "Bare repository not found: $gitdir"
+    return 1
+  fi
+
+  if [[ "$DRY_RUN" -eq 0 ]]; then
+    run_cmd git --git-dir="$gitdir" remote set-head origin --auto >/dev/null 2>&1 || true
+  fi
+
+  head_ref="$(git --git-dir="$gitdir" symbolic-ref -q --short refs/remotes/origin/HEAD || true)"
+  if [[ -n "$head_ref" ]]; then
+    printf '%s' "${head_ref#origin/}"
+    return 0
+  fi
+
+  if git --git-dir="$gitdir" show-ref --verify --quiet refs/remotes/origin/main; then
+    printf '%s' "main"
+    return 0
+  fi
+
+  if git --git-dir="$gitdir" show-ref --verify --quiet refs/remotes/origin/master; then
+    printf '%s' "master"
+    return 0
+  fi
+
+  while IFS= read -r ref; do
+    if [[ "$ref" == "origin/HEAD" ]]; then
+      continue
+    fi
+    printf '%s' "${ref#origin/}"
+    return 0
+  done < <(git --git-dir="$gitdir" for-each-ref --format='%(refname:short)' refs/remotes/origin)
+
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    log_warn "Dry-run mode: unable to inspect default branch; assuming '$DEFAULT_DRY_RUN_BRANCH'"
+    printf '%s' "$DEFAULT_DRY_RUN_BRANCH"
+    return 0
+  fi
+
+  log_error "Unable to determine default branch in $gitdir"
+  return 1
+}
+
+path_is_registered_worktree() {
+  local gitdir="$1"
+  local target="$2"
+  local line
+  local path
+
+  while IFS= read -r line; do
+    case "$line" in
+      worktree\ *)
+        path="${line#worktree }"
+        if [[ "$path" == "$target" ]]; then
+          return 0
+        fi
+        ;;
+    esac
+  done < <(git --git-dir="$gitdir" worktree list --porcelain)
+
+  return 1
+}
+
+registered_branch_for_worktree_path() {
+  local gitdir="$1"
+  local target="$2"
+  local line
+  local current_path=""
+  local current_branch=""
+
+  while IFS= read -r line; do
+    case "$line" in
+      worktree\ *)
+        current_path="${line#worktree }"
+        current_branch=""
+        ;;
+      branch\ refs/heads/*)
+        current_branch="${line#branch refs/heads/}"
+        ;;
+      '')
+        if [[ "$current_path" == "$target" ]]; then
+          printf '%s' "$current_branch"
+          return 0
+        fi
+        current_path=""
+        current_branch=""
+        ;;
+    esac
+  done < <(git --git-dir="$gitdir" worktree list --porcelain)
+
+  return 1
+}
+
+registered_worktree_path_for_branch() {
+  local gitdir="$1"
+  local target_branch="$2"
+  local line
+  local current_path=""
+  local current_branch=""
+
+  while IFS= read -r line; do
+    case "$line" in
+      worktree\ *)
+        current_path="${line#worktree }"
+        current_branch=""
+        ;;
+      branch\ refs/heads/*)
+        current_branch="${line#branch refs/heads/}"
+        ;;
+      '')
+        if [[ "$current_branch" == "$target_branch" && -n "$current_path" ]]; then
+          printf '%s' "$current_path"
+          return 0
+        fi
+        current_path=""
+        current_branch=""
+        ;;
+    esac
+  done < <(git --git-dir="$gitdir" worktree list --porcelain)
+
+  return 1
+}
+
+ensure_branch_path_collision_free() {
+  local gitdir="$1"
+  local branch="$2"
+  local path="$3"
+  local existing_branch
+
+  if [[ ! -d "$gitdir" ]]; then
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+      return 0
+    fi
+    log_error "Bare repository not found while checking path collisions: $gitdir"
+    return 1
+  fi
+
+  existing_branch="$(registered_branch_for_worktree_path "$gitdir" "$path" || true)"
+  if [[ -n "$existing_branch" && "$existing_branch" != "$branch" ]]; then
+    log_error "Branch path collision: '$branch' maps to '$path'"
+    log_error "That path is already used by branch '$existing_branch'"
+    log_error "Use a different branch naming scheme or remove the conflicting worktree first"
+    return 1
+  fi
+}
+
+confirm_destructive() {
+  local message="$1"
+  local answer
+
+  if [[ "$FORCE" -eq 1 || "$DRY_RUN" -eq 1 ]]; then
+    return 0
+  fi
+
+  if [[ ! -t 0 ]]; then
+    log_error "$message"
+    log_error "Refusing destructive action without TTY confirmation; use --force"
+    return 1
+  fi
+
+  printf '%s [y/N]: ' "$message" >&2
+  read -r answer
+  case "$answer" in
+    y|Y|yes|YES)
+      return 0
+      ;;
+    *)
+      log_info "Cancelled."
+      return 1
+      ;;
+  esac
+}
+
+remove_worktree_path() {
+  local gitdir="$1"
+  local path="$2"
+
+  if path_is_registered_worktree "$gitdir" "$path"; then
+    if [[ "$FORCE" -eq 1 ]]; then
+      run_cmd git --git-dir="$gitdir" worktree remove --force "$path"
+    else
+      run_cmd git --git-dir="$gitdir" worktree remove "$path"
+    fi
+  else
+    if [[ "$FORCE" -eq 1 ]]; then
+      run_cmd rm -rf "$path"
+    else
+      log_error "Path exists but is not a registered worktree: $path"
+      log_error "Use --force to remove it"
+      return 1
+    fi
+  fi
+}
+
+warn_if_remote_branch_missing() {
+  local gitdir="$1"
+  local branch="$2"
+
+  if git --git-dir="$gitdir" show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+    log_info "Remote branch found: origin/$branch"
+    return 0
+  fi
+
+  log_warn "Remote branch not found: origin/$branch"
+  log_warn "Removing this worktree keeps local refs, but unpushed commits may exist only locally"
+  log_warn "If needed, run 'fetch <repo>' first to refresh remote-tracking refs"
+}
+
+ensure_branch_upstream() {
+  local gitdir="$1"
+  local worktree_path="$2"
+  local branch="$3"
+  local upstream=""
+
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    log_info "Dry-run: would ensure upstream for '$branch' at '$worktree_path'"
+    return 0
+  fi
+
+  if ! git --git-dir="$gitdir" show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+    return 0
+  fi
+
+  upstream="$(git --git-dir="$gitdir" for-each-ref --format='%(upstream:short)' "refs/heads/$branch" || true)"
+
+  if [[ -z "$upstream" ]]; then
+    run_cmd git -C "$worktree_path" branch --set-upstream-to="origin/$branch" "$branch"
+    log_info "Set upstream for '$branch' -> origin/$branch"
+    return 0
+  fi
+
+  if [[ "$upstream" == "origin/$branch" ]]; then
+    return 0
+  fi
+
+  log_warn "Branch '$branch' already tracks '$upstream'; leaving unchanged"
+}
+
+create_worktree_for_branch() {
+  local gitdir="$1"
+  local repo="$2"
+  local branch="$3"
+  local local_name="${4:-}"
+  local local_only="${5:-0}"
+  local base_override="${6:-}"
+  local path
+
+  if [[ -n "$local_name" ]]; then
+    path="$(repo_worktree_root "$repo")/$local_name"
+  else
+    path="$(repo_worktree_path "$repo" "$branch")"
+  fi
+  ensure_branch_path_collision_free "$gitdir" "$branch" "$path"
+
+  if [[ -e "$path" ]]; then
+    if [[ "$FORCE" -eq 1 ]]; then
+      log_info "Replacing existing path due to --force: $path"
+      remove_worktree_path "$gitdir" "$path"
+    else
+      if path_is_registered_worktree "$gitdir" "$path"; then
+        log_error "Worktree already exists: $path"
+      else
+        log_error "Target path exists and is not a registered worktree: $path"
+      fi
+      log_error "Use --force to replace/remove the existing path"
+      return 1
+    fi
+  fi
+
+  if [[ "$DRY_RUN" -eq 1 && ! -d "$gitdir" ]]; then
+    run_cmd mkdir -p "$(repo_worktree_root "$repo")"
+    run_cmd git --git-dir="$gitdir" worktree prune
+
+    if [[ "$local_only" -eq 1 ]]; then
+      local assumed_base_branch
+      if [[ -n "$base_override" ]]; then
+        assumed_base_branch="$base_override"
+      else
+        assumed_base_branch="$DEFAULT_DRY_RUN_BRANCH"
+      fi
+      log_warn "Dry-run mode: '$gitdir' does not exist yet; assuming base branch '$assumed_base_branch'"
+      log_info "Creating local-only '$branch' from '$assumed_base_branch': $path"
+      run_cmd git --git-dir="$gitdir" worktree add -b "$branch" "$path" "$assumed_base_branch"
+    else
+      log_warn "Dry-run mode: '$gitdir' does not exist yet; cannot verify whether origin/$branch exists"
+      if [[ -n "$base_override" ]]; then
+        log_warn "Dry-run mode: --from '$base_override' may be used at runtime if origin/$branch is absent"
+      fi
+      log_info "Adding worktree tracking origin/$branch (dry-run assumption): $path"
+      run_cmd git --git-dir="$gitdir" worktree add -b "$branch" "$path" "origin/$branch"
+    fi
+    return 0
+  fi
+
+  run_cmd mkdir -p "$(repo_worktree_root "$repo")"
+  run_cmd git --git-dir="$gitdir" worktree prune
+
+  if git --git-dir="$gitdir" show-ref --verify --quiet "refs/heads/$branch"; then
+    log_info "Adding worktree from local branch '$branch': $path"
+    if [[ "$FORCE" -eq 1 ]]; then
+      run_cmd git --git-dir="$gitdir" worktree add --force "$path" "$branch"
+    else
+      run_cmd git --git-dir="$gitdir" worktree add "$path" "$branch"
+    fi
+    ensure_branch_upstream "$gitdir" "$path" "$branch"
+    return 0
+  fi
+
+  if [[ "$local_only" -eq 0 ]] && git --git-dir="$gitdir" show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+    if [[ -n "$base_override" ]]; then
+      log_warn "Ignoring --from '$base_override' because origin/$branch already exists"
+    fi
+    log_info "Adding worktree tracking origin/$branch: $path"
+    if [[ "$FORCE" -eq 1 ]]; then
+      run_cmd git --git-dir="$gitdir" worktree add --force -b "$branch" "$path" "origin/$branch"
+    else
+      run_cmd git --git-dir="$gitdir" worktree add -b "$branch" "$path" "origin/$branch"
+    fi
+    ensure_branch_upstream "$gitdir" "$path" "$branch"
+    return 0
+  fi
+
+  if [[ "$local_only" -eq 1 ]] && git --git-dir="$gitdir" show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+    log_error "Remote branch already exists: origin/$branch"
+    log_error "Use create without --local to track it, or pick a different branch name"
+    return 1
+  fi
+
+  local base_branch
+  if [[ -n "$base_override" ]]; then
+    base_branch="$base_override"
+  else
+    base_branch="$(detect_default_branch "$gitdir")"
+  fi
+
+  if git --git-dir="$gitdir" show-ref --verify --quiet "refs/remotes/origin/$base_branch"; then
+    log_info "Creating '$branch' from origin/$base_branch: $path"
+    if [[ "$FORCE" -eq 1 ]]; then
+      run_cmd git --git-dir="$gitdir" worktree add --force -b "$branch" "$path" "origin/$base_branch"
+    else
+      run_cmd git --git-dir="$gitdir" worktree add -b "$branch" "$path" "origin/$base_branch"
+    fi
+    return 0
+  fi
+
+  if git --git-dir="$gitdir" show-ref --verify --quiet "refs/heads/$base_branch"; then
+    log_info "Creating '$branch' from local $base_branch: $path"
+    if [[ "$FORCE" -eq 1 ]]; then
+      run_cmd git --git-dir="$gitdir" worktree add --force -b "$branch" "$path" "$base_branch"
+    else
+      run_cmd git --git-dir="$gitdir" worktree add -b "$branch" "$path" "$base_branch"
+    fi
+    return 0
+  fi
+
+  log_error "Cannot create branch '$branch'; base branch '$base_branch' is unavailable"
+  return 1
+}
+
+add_remote() {
+  local remote_url="$1"
+  local repo
+  local gitdir
+  local repo_root
+  local default_branch
+
+  repo="$(derive_project_name "$remote_url")"
+  repo_root="$(repo_worktree_root "$repo")"
+  gitdir="$(repo_gitdir "$repo")"
+
+  log_info "Processing remote: $remote_url"
+  log_info "Repository name: $repo"
+
+  if [[ -e "$gitdir" && ! -d "$gitdir" ]]; then
+    log_error "Path exists and is not a directory: $gitdir"
+    return 1
+  fi
+
+  if [[ -e "$repo_root" && ! -d "$repo_root" ]]; then
+    log_error "Path exists and is not a directory: $repo_root"
+    return 1
+  fi
+
+  if [[ ! -d "$gitdir" ]]; then
+    run_cmd mkdir -p "$repo_root"
+    log_info "Cloning bare repository: $remote_url -> $gitdir"
+    run_cmd git clone --bare "$remote_url" "$gitdir"
+  else
+    log_info "Bare repository already exists, reusing: $gitdir"
+  fi
+
+  log_info "Fetching/pruning '$repo'"
+  fetch_repo "$gitdir"
+
+  default_branch="$(detect_default_branch "$gitdir")"
+  log_info "Default branch: $default_branch"
+
+  create_worktree_for_branch "$gitdir" "$repo" "$default_branch"
+
+  log_info "Ready: $gitdir"
+  log_info "Ready: $(repo_worktree_path "$repo" "$default_branch")"
+}
+
+load_file_remotes() {
+  local file_path="$1"
+  local line
+  local cleaned
+
+  if [[ ! -f "$file_path" ]]; then
+    log_error "Repository file not found: $file_path"
+    return 1
+  fi
+
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    cleaned="$(trim "$line")"
+
+    if [[ -z "$cleaned" ]]; then
+      continue
+    fi
+    if [[ "${cleaned#\#}" != "$cleaned" ]]; then
+      continue
+    fi
+
+    ADD_REMOTES+=("$cleaned")
+  done <"$file_path"
+}
+
+cmd_add() {
+  local file_path=""
+  local remote
+
+  ADD_REMOTES=()
+
+  while [[ "$#" -gt 0 ]]; do
+    case "$1" in
+      --file)
+        if [[ "$#" -lt 2 ]]; then
+          log_error "add --file requires a path"
+          return 1
+        fi
+        file_path="$2"
+        shift 2
+        ;;
+      --help|-h)
+        printf 'Usage: %s add <remote_url> [remote_url...] | add --file <repos.txt>\n' "$SCRIPT_NAME"
+        return 0
+        ;;
+      -*)
+        log_error "Unknown add option: $1"
+        return 1
+        ;;
+      *)
+        ADD_REMOTES+=("$1")
+        shift
+        ;;
+    esac
+  done
+
+  if [[ -n "$file_path" ]]; then
+    load_file_remotes "$file_path"
+  fi
+
+  if [[ "${#ADD_REMOTES[@]}" -eq 0 ]]; then
+    log_error "No remotes provided for add"
+    return 1
+  fi
+
+  ensure_root_dir
+  for remote in "${ADD_REMOTES[@]}"; do
+    add_remote "$remote"
+  done
+}
+
+cmd_list() {
+  local repo_root
+  local repo
+  local gitdir
+  local line
+  local wt_path=""
+  local wt_branch="(unknown)"
+  local found=0
+  local default_branch
+
+  if [[ ! -d "$ROOT_DIR" ]]; then
+    log_info "No managed repositories found (root does not exist): $ROOT_DIR"
+    return 0
+  fi
+
+  shopt -s nullglob
+  for repo_root in "$ROOT_DIR"/*; do
+    if [[ ! -d "$repo_root" ]]; then
+      continue
+    fi
+    repo="$(basename -- "$repo_root")"
+    gitdir="$(repo_gitdir "$repo")"
+    if [[ ! -d "$gitdir" ]]; then
+      continue
+    fi
+
+    found=1
+    default_branch="$(detect_default_branch "$gitdir" || printf '%s' 'unknown')"
+
+    printf '%s (default: %s)\n' "$repo" "$default_branch"
+
+    wt_path=""
+    wt_branch="(unknown)"
+    while IFS= read -r line; do
+      case "$line" in
+        worktree\ *)
+          wt_path="${line#worktree }"
+          wt_branch="(detached)"
+          ;;
+        branch\ refs/heads/*)
+          wt_branch="${line#branch refs/heads/}"
+          ;;
+        '')
+          if [[ -n "$wt_path" ]]; then
+            printf '  - %s -> %s\n' "$wt_branch" "$wt_path"
+          fi
+          wt_path=""
+          wt_branch="(unknown)"
+          ;;
+      esac
+    done < <(git --git-dir="$gitdir" worktree list --porcelain)
+  done
+  shopt -u nullglob
+
+  if [[ "$found" -eq 0 ]]; then
+    log_info "No managed repositories found under: $ROOT_DIR"
+  fi
+}
+
+cmd_create() {
+  local repo=""
+  local branch=""
+  local local_name=""
+  local local_only=0
+  local base_override=""
+  local gitdir
+  local inferred_repo=""
+  local positional=()
+
+  while [[ "$#" -gt 0 ]]; do
+    case "$1" in
+      --name)
+        if [[ "$#" -lt 2 ]]; then
+          log_error "create --name requires a local directory name"
+          return 1
+        fi
+        local_name="$2"
+        shift 2
+        ;;
+      --local)
+        local_only=1
+        shift
+        ;;
+      --from)
+        if [[ "$#" -lt 2 ]]; then
+          log_error "create --from requires a base branch"
+          return 1
+        fi
+        base_override="$2"
+        shift 2
+        ;;
+      --help|-h)
+        printf 'Usage: %s create [<repo>] <branch> [--name <local-dir>] [--local] [--from <base-branch>]\n' "$SCRIPT_NAME"
+        printf '       without --local: track origin/<branch> when it exists\n'
+        printf '       with    --local: create local-only branch from default branch\n'
+        printf '       with    --from:  create from the chosen base branch\n'
+        return 0
+        ;;
+      -*)
+        log_error "Unknown create option: $1"
+        return 1
+        ;;
+      *)
+        positional+=("$1")
+        shift
+        ;;
+    esac
+  done
+
+  case "${#positional[@]}" in
+    1)
+      branch="${positional[0]}"
+      inferred_repo="$(infer_repo_from_cwd || true)"
+      if [[ -z "$inferred_repo" ]]; then
+        log_error "Could not infer repository from current directory"
+        log_error "Usage: $SCRIPT_NAME create [<repo>] <branch> [--name <local-dir>] [--local] [--from <base-branch>]"
+        return 1
+      fi
+      repo="$inferred_repo"
+      ;;
+    2)
+      repo="${positional[0]}"
+      branch="${positional[1]}"
+      ;;
+    *)
+      log_error "Usage: $SCRIPT_NAME create [<repo>] <branch> [--name <local-dir>] [--local] [--from <base-branch>]"
+      return 1
+      ;;
+  esac
+
+  if [[ -z "$repo" || -z "$branch" ]]; then
+    log_error "Usage: $SCRIPT_NAME create [<repo>] <branch> [--name <local-dir>] [--local] [--from <base-branch>]"
+    return 1
+  fi
+
+  if [[ -n "$local_name" && "$local_name" == */* ]]; then
+    log_error "--name must be a single directory name (no '/')"
+    return 1
+  fi
+
+  ensure_managed_repo_exists "$repo"
+  gitdir="$(repo_gitdir "$repo")"
+
+  fetch_repo "$gitdir"
+  create_worktree_for_branch "$gitdir" "$repo" "$branch" "$local_name" "$local_only" "$base_override"
+}
+
+cmd_remove() {
+  local repo=""
+  local branch=""
+  local local_name=""
+  local gitdir
+  local path
+  local detected_branch=""
+  local remove_label
+  local inferred_repo=""
+  local positional=()
+
+  while [[ "$#" -gt 0 ]]; do
+    case "$1" in
+      --name)
+        if [[ "$#" -lt 2 ]]; then
+          log_error "remove --name requires a local directory name"
+          return 1
+        fi
+        local_name="$2"
+        shift 2
+        ;;
+      --help|-h)
+        printf 'Usage: %s remove [<repo>] [<branch>] [--name <local-dir>]\n' "$SCRIPT_NAME"
+        return 0
+        ;;
+      -*)
+        log_error "Unknown remove option: $1"
+        return 1
+        ;;
+      *)
+        positional+=("$1")
+        shift
+        ;;
+    esac
+  done
+
+  inferred_repo="$(infer_repo_from_cwd || true)"
+
+  case "${#positional[@]}" in
+    0)
+      repo="$inferred_repo"
+      ;;
+    1)
+      if [[ -n "$inferred_repo" ]]; then
+        repo="$inferred_repo"
+        branch="${positional[0]}"
+      else
+        repo="${positional[0]}"
+      fi
+      ;;
+    2)
+      repo="${positional[0]}"
+      branch="${positional[1]}"
+      ;;
+    *)
+      log_error "Usage: $SCRIPT_NAME remove [<repo>] [<branch>] [--name <local-dir>]"
+      return 1
+      ;;
+  esac
+
+  if [[ -z "$repo" ]]; then
+    log_error "Could not infer repository from current directory"
+    log_error "Usage: $SCRIPT_NAME remove [<repo>] [<branch>] [--name <local-dir>]"
+    return 1
+  fi
+
+  if [[ -z "$branch" && -z "$local_name" ]]; then
+    log_error "Provide either a branch or --name <local-dir> for remove"
+    return 1
+  fi
+
+  if [[ -n "$local_name" && "$local_name" == */* ]]; then
+    log_error "--name must be a single directory name (no '/')"
+    return 1
+  fi
+
+  ensure_managed_repo_exists "$repo"
+  gitdir="$(repo_gitdir "$repo")"
+
+  if [[ -n "$local_name" ]]; then
+    path="$(repo_worktree_root "$repo")/$local_name"
+    detected_branch="$(registered_branch_for_worktree_path "$gitdir" "$path" || true)"
+    if [[ -n "$branch" && -n "$detected_branch" && "$branch" != "$detected_branch" ]]; then
+      log_error "--name '$local_name' points to branch '$detected_branch', not '$branch'"
+      return 1
+    fi
+    if [[ -z "$branch" ]]; then
+      branch="$detected_branch"
+    fi
+  else
+    path="$(registered_worktree_path_for_branch "$gitdir" "$branch" || true)"
+    if [[ -z "$path" ]]; then
+      path="$(repo_worktree_path "$repo" "$branch")"
+    fi
+  fi
+
+  if [[ ! -e "$path" ]]; then
+    log_warn "Worktree path does not exist: $path"
+    return 0
+  fi
+
+  if [[ -n "$branch" ]]; then
+    warn_if_remote_branch_missing "$gitdir" "$branch"
+    remove_label="$repo/$branch"
+  else
+    log_warn "Could not determine branch for '$path'; skipping remote branch safety check"
+    remove_label="$repo (path '$path')"
+  fi
+
+  confirm_destructive "Remove worktree '$remove_label'?" || return 1
+  remove_worktree_path "$gitdir" "$path"
+  run_cmd git --git-dir="$gitdir" worktree prune
+  log_info "Removed worktree: $path"
+}
+
+cmd_fetch() {
+  local repo="${1:-}"
+  local gitdir
+
+  if [[ "$#" -gt 1 ]]; then
+    log_error "Usage: $SCRIPT_NAME fetch [<repo>]"
+    return 1
+  fi
+
+  if [[ -z "$repo" ]]; then
+    repo="$(infer_repo_from_cwd || true)"
+    if [[ -z "$repo" ]]; then
+      log_error "Could not infer repository from current directory"
+      log_error "Usage: $SCRIPT_NAME fetch <repo>"
+      return 1
+    fi
+  fi
+
+  ensure_managed_repo_exists "$repo"
+  gitdir="$(repo_gitdir "$repo")"
+
+  fetch_repo "$gitdir"
+  log_info "Fetched and pruned: $repo"
+}
+
+cmd_path() {
+  local repo="${1:-}"
+
+  if [[ "$#" -gt 1 ]]; then
+    log_error "Usage: $SCRIPT_NAME path [<repo>]"
+    return 1
+  fi
+
+  if [[ -z "$repo" ]]; then
+    repo="$(infer_repo_from_cwd || true)"
+    if [[ -z "$repo" ]]; then
+      log_error "Could not infer repository from current directory"
+      log_error "Usage: $SCRIPT_NAME path <repo>"
+      return 1
+    fi
+  fi
+
+  ensure_managed_repo_exists "$repo"
+  printf '%s\n' "$(repo_worktree_root "$repo")"
+}
+
+cmd_gitdir() {
+  local repo="${1:-}"
+
+  if [[ "$#" -gt 1 ]]; then
+    log_error "Usage: $SCRIPT_NAME gitdir [<repo>]"
+    return 1
+  fi
+
+  if [[ -z "$repo" ]]; then
+    repo="$(infer_repo_from_cwd || true)"
+    if [[ -z "$repo" ]]; then
+      log_error "Could not infer repository from current directory"
+      log_error "Usage: $SCRIPT_NAME gitdir <repo>"
+      return 1
+    fi
+  fi
+
+  ensure_managed_repo_exists "$repo"
+  printf '%s\n' "$(repo_gitdir "$repo")"
+}
+
+cmd_default_branch() {
+  local repo="${1:-}"
+
+  if [[ "$#" -gt 1 ]]; then
+    log_error "Usage: $SCRIPT_NAME default-branch [<repo>]"
+    return 1
+  fi
+
+  if [[ -z "$repo" ]]; then
+    repo="$(infer_repo_from_cwd || true)"
+    if [[ -z "$repo" ]]; then
+      log_error "Could not infer repository from current directory"
+      log_error "Usage: $SCRIPT_NAME default-branch <repo>"
+      return 1
+    fi
+  fi
+
+  ensure_managed_repo_exists "$repo"
+  printf '%s\n' "$(detect_default_branch "$(repo_gitdir "$repo")")"
+}
+
+parse_global_options() {
+  COMMAND=""
+
+  while [[ "$#" -gt 0 ]]; do
+    case "$1" in
+      --root)
+        if [[ "$#" -lt 2 ]]; then
+          log_error "--root requires a path"
+          exit 1
+        fi
+        ROOT_OVERRIDE="$2"
+        shift 2
+        ;;
+      --context)
+        if [[ "$#" -lt 2 ]]; then
+          log_error "--context requires a value (work or personal)"
+          exit 1
+        fi
+        CONTEXT_OVERRIDE="$2"
+        shift 2
+        ;;
+      --force)
+        FORCE=1
+        shift
+        ;;
+      --dry-run)
+        DRY_RUN=1
+        shift
+        ;;
+      --help|-h)
+        usage
+        exit 0
+        ;;
+      --)
+        shift
+        break
+        ;;
+      -*)
+        log_error "Unknown option: $1"
+        usage
+        exit 1
+        ;;
+      *)
+        COMMAND="$1"
+        shift
+        break
+        ;;
+    esac
+  done
+
+  COMMAND_ARGS=("$@")
+}
+
+extract_trailing_global_options() {
+  local n="${#COMMAND_ARGS[@]}"
+  local cut="$n"
+  local i=$((n - 1))
+  local token
+  local value
+
+  while [[ $i -ge 0 ]]; do
+    token="${COMMAND_ARGS[$i]}"
+    case "$token" in
+      --force)
+        FORCE=1
+        cut="$i"
+        i=$((i - 1))
+        ;;
+      --dry-run)
+        DRY_RUN=1
+        cut="$i"
+        i=$((i - 1))
+        ;;
+      --root|--context)
+        log_error "$token requires a value"
+        exit 1
+        ;;
+      *)
+        if [[ $i -gt 0 ]]; then
+          case "${COMMAND_ARGS[$((i - 1))]}" in
+            --root)
+              value="$token"
+              if [[ -z "$value" || "$value" == -* ]]; then
+                log_error "--root requires a path"
+                exit 1
+              fi
+              ROOT_OVERRIDE="$value"
+              cut="$((i - 1))"
+              i=$((i - 2))
+              continue
+              ;;
+            --context)
+              value="$token"
+              if [[ "$value" == -* ]]; then
+                log_error "--context requires a value (${DEFAULT_CONTEXT_WORK} or ${DEFAULT_CONTEXT_PERSONAL})"
+                exit 1
+              fi
+              CONTEXT_OVERRIDE="$value"
+              cut="$((i - 1))"
+              i=$((i - 2))
+              continue
+              ;;
+          esac
+        fi
+        break
+        ;;
+    esac
+  done
+
+  COMMAND_ARGS=("${COMMAND_ARGS[@]:0:$cut}")
+}
+
+main() {
+  init_colors
+  dependency_check
+  parse_global_options "$@"
+  extract_trailing_global_options
+  resolve_root_dir
+
+  if [[ -z "$COMMAND" ]]; then
+    usage
+    exit 1
+  fi
+
+  case "$COMMAND" in
+    add)
+      cmd_add "${COMMAND_ARGS[@]}"
+      ;;
+    list)
+      if [[ "${#COMMAND_ARGS[@]}" -ne 0 ]]; then
+        log_error "list takes no arguments"
+        exit 1
+      fi
+      cmd_list
+      ;;
+    create)
+      cmd_create "${COMMAND_ARGS[@]}"
+      ;;
+    remove)
+      cmd_remove "${COMMAND_ARGS[@]}"
+      ;;
+    fetch)
+      cmd_fetch "${COMMAND_ARGS[@]}"
+      ;;
+    path)
+      cmd_path "${COMMAND_ARGS[@]}"
+      ;;
+    gitdir)
+      cmd_gitdir "${COMMAND_ARGS[@]}"
+      ;;
+    default-branch)
+      cmd_default_branch "${COMMAND_ARGS[@]}"
+      ;;
+    help)
+      usage
+      ;;
+    *)
+      log_error "Unknown command: $COMMAND"
+      usage
+      exit 1
+      ;;
+  esac
+}
+
+main "$@"
