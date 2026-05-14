@@ -1,5 +1,8 @@
 require("plugins.ui")
 require("plugins.picker")
+require("plugins.treesitter")
+require("plugins.completion")
+require("plugins.formatting")
 require("plugins.git")
 require("plugins.tmux")
 require("plugins.harpoon")

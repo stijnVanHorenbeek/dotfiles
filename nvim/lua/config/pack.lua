@@ -1,5 +1,36 @@
 local M = {}
 
+local hooks_installed = false
+
+local function install_hooks()
+	if hooks_installed or not vim.pack then
+		return
+	end
+	hooks_installed = true
+
+	vim.api.nvim_create_autocmd("PackChanged", {
+		group = vim.api.nvim_create_augroup("stijn-pack-hooks", { clear = true }),
+		callback = function(ev)
+			local name = ev.data.spec.name
+			local kind = ev.data.kind
+			if kind ~= "install" and kind ~= "update" then
+				return
+			end
+
+			if name == "LuaSnip" and vim.fn.has("win32") ~= 1 and vim.fn.executable("make") == 1 then
+				M.run_build(name, { "make", "install_jsregexp" }, ev.data.path)
+			end
+
+			if name == "nvim-treesitter" then
+				if not ev.data.active then
+					vim.cmd.packadd("nvim-treesitter")
+				end
+				vim.cmd("TSUpdate")
+			end
+		end,
+	})
+end
+
 function M.gh(repo)
 	return "https://github.com/" .. repo
 end
@@ -13,6 +44,7 @@ function M.add(specs)
 		return false
 	end
 
+	install_hooks()
 	vim.pack.add(specs, { confirm = false })
 	return true
 end

@@ -1,0 +1,44 @@
+local pack = require("config.pack")
+
+if
+	not pack.add({
+		{ src = pack.gh("L3MON4D3/LuaSnip"), version = vim.version.range("2.*") },
+		{ src = pack.gh("saghen/blink.cmp"), version = vim.version.range("1.*") },
+	})
+then
+	return
+end
+
+require("luasnip").setup({})
+
+require("blink.cmp").setup({
+	keymap = { preset = "default" },
+	appearance = {
+		nerd_font_variant = "mono",
+	},
+	completion = {
+		documentation = {
+			auto_show = false,
+			auto_show_delay_ms = 500,
+			window = {
+				border = "rounded",
+				max_width = math.max(80, vim.o.columns - 4),
+				max_height = 20,
+			},
+		},
+	},
+	sources = {
+		default = { "lsp", "path", "snippets" },
+	},
+	snippets = { preset = "luasnip" },
+	fuzzy = { implementation = "lua" },
+	signature = {
+		enabled = true,
+		window = {
+			border = "rounded",
+			max_width = math.max(80, vim.o.columns - 4),
+			max_height = 12,
+			show_documentation = true,
+		},
+	},
+})
