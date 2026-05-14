@@ -1,6 +1,7 @@
 require("plugins.colorscheme")
 require("plugins.ui")
 require("plugins.picker")
+require("plugins.oil")
 require("plugins.treesitter")
 require("plugins.completion")
 require("plugins.lsp")
