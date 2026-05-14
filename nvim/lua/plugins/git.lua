@@ -12,7 +12,9 @@ then
 	return
 end
 
-require("diffview").setup({})
+require("diffview").setup({
+	enhanced_diff_hl = true,
+})
 
 require("git-conflict").setup({
 	default_mappings = {
