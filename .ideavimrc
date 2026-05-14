@@ -53,12 +53,3 @@ map <C-H> <C-W>h
 
 nmap <Leader>vs :vsplit<CR>
 nmap <Leader>hs :split<CR>
-
-"" Map \r to the Reformat Code action
-"map \r <Action>(ReformatCode)
-
-"" Map <leader>d to start debug
-"map <leader>d <Action>(Debug)
-
-"" Map \b to toggle the breakpoint on the current line
-"map \b <Action>(ToggleLineBreakpoint)

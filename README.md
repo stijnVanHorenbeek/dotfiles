@@ -1,55 +1,106 @@
 # dotfiles
 
-Personal macOS/dev config. Managed by symlinking files from this repo into `$HOME`.
+Personal macOS development environment. Files in this repository are linked into `$HOME` and XDG config paths.
 
-## Managed
+## What is managed
 
-Top-level:
+| Area | Files |
+| --- | --- |
+| Shell | `.zprofile`, `.zshrc` |
+| Editors | `nvim/`, `.ideavimrc` |
+| Terminal | `ghostty/`, `tmux/.tmux.conf` |
+| Window manager | `aerospace/` |
+| Scripts | `bin/` |
 
-- Shell: `.zshrc`, `.zprofile`, `.zshenv`, `.bashrc`, `.bash_profile`, `.profile`
-- Git: `.gitconfig`, `git/ignore`
-- Editors: `nvim/`, `.ideavimrc`
-- Secrets tooling config: `.sops.yaml` (public key only)
+## Layout policy
 
-XDG config:
+- Personal script sources live in repo `bin/` and are symlinked into `~/.local/bin`.
+- `~/.local/bin` stays in `PATH` and remains runtime location for local scripts.
+- Work-only scripts live in `~/.work/bin`.
+- Downloaded binaries live outside this repo.
+- Personal zsh completions live in `~/.local/share/zsh/site-functions`.
+- Work-only zsh completions live in `~/.work/share/zsh/site-functions`.
+- Generated zsh completion cache lives in `~/.cache/zsh/zcompdump`.
+- Top-level shell state like `~/.zcompdump*`, `~/.zhistory`, and `~/.zsh_history` should not exist.
 
-- `aerospace/`
-- `btop/`
-- `ghostty/`
-- `neofetch/`
-- `tmux/`
-- `gh/config.yml` only (`gh/hosts.yml` stays local; contains auth)
+Generate completions once into the right directory instead of sourcing them on every shell startup:
 
-Scripts:
+```sh
+kubectl completion zsh > ~/.local/share/zsh/site-functions/_kubectl
+```
 
-- Personal text scripts from `~/.local/bin` live in `bin/`
-- Work-only helpers stay local in `~/.work/bin` and are not tracked
-- Downloaded binaries stay local and untracked
+## Requirements
+
+Core tools:
+
+```sh
+brew install neovim tmux fzf ripgrep fd tree-sitter-cli stylua
+```
+
+Optional tools used by this config:
+
+```sh
+brew install nvm borders
+brew install --cask ghostty nikitabobko/tap/aerospace font-jetbrains-mono-nerd-font
+```
+
+Tmux plugins use TPM. Install it once:
+
+```sh
+git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
+```
+
+Then start tmux and press `prefix + I` to install plugins.
+
+## Install links
+
+From repository root:
+
+```sh
+mkdir -p ~/.config ~/.local/bin
+
+ln -sfn "$PWD/nvim" ~/.config/nvim
+ln -sfn "$PWD/ghostty" ~/.config/ghostty
+ln -sfn "$PWD/aerospace" ~/.config/aerospace
+ln -sfn "$PWD/.zshrc" ~/.zshrc
+ln -sfn "$PWD/.zprofile" ~/.zprofile
+ln -sfn "$PWD/.ideavimrc" ~/.ideavimrc
+ln -sfn "$PWD/tmux/.tmux.conf" ~/.tmux.conf
+
+for script in "$PWD"/bin/*; do
+  ln -sfn "$script" ~/.local/bin/"$(basename "$script")"
+done
+```
 
 ## Neovim
 
-Neovim config lives in `nvim/`.
+Config lives in `nvim/`. See [`nvim/README.md`](nvim/README.md) for keymaps and workflow notes.
 
-Required tools:
+## Tmux
 
-```sh
-brew install neovim tree-sitter-cli stylua
-```
+- Mouse enabled.
+- Status bar on top.
+- Vi copy mode.
+- `prefix + f` opens `tmux-sessionizer`.
+- `prefix + r` reloads config.
+- TPM plugins: Rosé Pine theme, sensible defaults, Vim/Tmux navigation.
 
-## Restore links
+## AeroSpace
 
-From repo root:
+AeroSpace config lives in `aerospace/aerospace.toml`.
 
-```sh
-ln -sfn "$PWD/nvim" ~/.config/nvim
-ln -sfn "$PWD/tmux" ~/.config/tmux
-ln -sfn "$PWD/ghostty" ~/.config/ghostty
-ln -sfn "$PWD/aerospace" ~/.config/aerospace
-ln -sfn "$PWD/git" ~/.config/git
-ln -sfn "$PWD/btop" ~/.config/btop
-ln -sfn "$PWD/neofetch" ~/.config/neofetch
-ln -sfn "$PWD/.zshrc" ~/.zshrc
-ln -sfn "$PWD/.gitconfig" ~/.gitconfig
-```
+Workspace defaults:
 
-Current pre-migration originals were moved to `~/.dotfiles-backup-*`.
+| Workspace | App |
+| --- | --- |
+| 1 | Chrome |
+| 2 | Ghostty |
+| 3 | Rider |
+| 7 | Outlook |
+| 8 | Spotify |
+| 9 | Discord |
+| 0 | Finder |
+
+- Main movement uses `alt + hjkl`. 
+- Move windows with `alt + shift + hjkl`.
+- Join windows with `alt + shift + ;` + `alt + shift + hjkl`.
