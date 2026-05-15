@@ -114,7 +114,9 @@ require("mason-tool-installer").setup({
 		"helm-ls",
 		"yaml-language-server",
 		"roslyn",
-		"stylua",
+	"stylua",
+		"biome",
+		"csharpier",
 	},
 })
 

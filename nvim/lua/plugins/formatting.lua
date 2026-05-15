@@ -13,6 +13,8 @@ require("conform").setup({
 	},
 	formatters_by_ft = {
 		lua = { "stylua" },
+		cs = { "csharpier" },
+		xml = { "xmllint" },
 		go = { "gofumpt", "goimports", stop_after_first = false },
 		javascript = { "biome" },
 		typescript = { "biome" },
