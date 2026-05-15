@@ -22,7 +22,7 @@ require("conform").setup({
 		jsonc = { "biome" },
 		json5 = { "prettier" },
 		jsonl = { "jq" },
-		yaml = { "prettier" },
+		yaml = { "yq" },
 	},
 })
 
