@@ -1,4 +1,5 @@
 require("plugins.autopairs")
+require("plugins.indent-blankline")
 require("plugins.colorscheme")
 require("plugins.ui")
 require("plugins.picker")
