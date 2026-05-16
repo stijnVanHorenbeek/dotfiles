@@ -702,7 +702,6 @@ install_dotfiles() {
   section "Install Homebrew packages"
   install_brew_formulae "$@"
   install_brew_casks
-  register_brew_bash
 
   local stamp="$HOME/.local/share/dotfiles/installed"
   if [[ -f "$stamp" ]]; then
