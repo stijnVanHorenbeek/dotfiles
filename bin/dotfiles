@@ -1,4 +1,15 @@
 #!/usr/bin/env bash
+# Re-exec with Homebrew bash (5+) if available — macOS ships bash 3.2 which lacks
+# associative arrays and other bash 4+ features used below.
+if [[ -z "${_DOTFILES_REEXEC:-}" ]]; then
+  for _b in /opt/homebrew/bin/bash /usr/local/bin/bash; do
+    if [[ -x "$_b" && "$BASH" != "$_b" ]]; then
+      export _DOTFILES_REEXEC=1
+      exec "$_b" "$0" "$@"
+    fi
+  done
+  unset _b
+fi
 set -euo pipefail
 
 _src="${BASH_SOURCE[0]}"
@@ -15,13 +26,15 @@ doctor_fix_needed=0
 
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.bun/bin:$PATH"
 
-declare -A BREW_CASK_APPS=(
-  [docker]="/Applications/Docker.app"
-  [docker-desktop]="/Applications/Docker.app"
-  [ghostty]="/Applications/Ghostty.app"
-  [aerospace]="/Applications/AeroSpace.app"
-  [nikitabobko/tap/aerospace]="/Applications/AeroSpace.app"
-)
+# Returns the expected app path for a cask, if it has one.
+# Used to detect non-brew-managed installs. bash 3.2 compatible.
+cask_app_path() {
+  case "$1" in
+    docker|docker-desktop)               echo "/Applications/Docker.app" ;;
+    ghostty)                             echo "/Applications/Ghostty.app" ;;
+    aerospace|nikitabobko/tap/aerospace) echo "/Applications/AeroSpace.app" ;;
+  esac
+}
 
 BREW_FORMULAE=(
   bash
@@ -144,6 +157,27 @@ install_homebrew() {
   fi
 }
 
+register_brew_bash() {
+  local brew_bash
+  brew_bash="$(brew --prefix 2>/dev/null)/bin/bash"
+
+  if [[ ! -x "$brew_bash" ]]; then
+    return 0
+  fi
+
+  if grep -qF "$brew_bash" /etc/shells 2>/dev/null; then
+    ok "brew bash registered: $brew_bash"
+    return 0
+  fi
+
+  info "registering $brew_bash in /etc/shells (needs sudo)"
+  if sudo sh -c "echo '$brew_bash' >> /etc/shells"; then
+    ok "brew bash registered: $brew_bash"
+  else
+    warn "could not register brew bash in /etc/shells"
+  fi
+}
+
 install_prerequisites() {
   local status=0
 
@@ -237,8 +271,10 @@ install_brew_casks() {
       continue
     fi
 
-    if [[ -n "${BREW_CASK_APPS[$package]:-}" && -d "${BREW_CASK_APPS[$package]}" ]]; then
-      warn "$package app not brew-managed: ${BREW_CASK_APPS[$package]}"
+    local app_path
+    app_path=$(cask_app_path "$package")
+    if [[ -n "$app_path" && -d "$app_path" ]]; then
+      warn "$package app not brew-managed: $app_path"
       continue
     fi
 
@@ -260,8 +296,10 @@ check_unmanaged_cask_apps() {
       continue
     fi
 
-    if [[ -n "${BREW_CASK_APPS[$package]:-}" && -d "${BREW_CASK_APPS[$package]}" ]]; then
-      warn "$package app not brew-managed: ${BREW_CASK_APPS[$package]}"
+    local app_path
+    app_path=$(cask_app_path "$package")
+    if [[ -n "$app_path" && -d "$app_path" ]]; then
+      warn "$package app not brew-managed: $app_path"
     fi
   done
 }
@@ -659,6 +697,7 @@ install_dotfiles() {
   section "Install Homebrew packages"
   install_brew_formulae "$@"
   install_brew_casks
+  register_brew_bash
 
   section "Upgrade tracked Homebrew packages"
   upgrade_tracked_brew_packages
