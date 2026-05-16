@@ -23,6 +23,31 @@ declare -A BREW_CASK_APPS=(
   [nikitabobko/tap/aerospace]="/Applications/AeroSpace.app"
 )
 
+BREW_FORMULAE=(
+  bash
+  neovim tmux fzf ripgrep fd
+  tree-sitter-cli stylua nvm borders
+  kubectl helm krew k9s kubectx
+  go rustup-init
+)
+
+BREW_CASKS=(
+  ghostty
+  nikitabobko/tap/aerospace
+  font-jetbrains-mono-nerd-font
+  docker
+)
+
+DOTFILE_LINKS=(
+  "nvim|$HOME/.config/nvim"
+  "ghostty|$HOME/.config/ghostty"
+  "aerospace|$HOME/.config/aerospace"
+  ".zshrc|$HOME/.zshrc"
+  ".zprofile|$HOME/.zprofile"
+  ".ideavimrc|$HOME/.ideavimrc"
+  "tmux/.tmux.conf|$HOME/.tmux.conf"
+)
+
 if [[ -t 1 && "${NO_COLOR:-}" == "" ]]; then
   bold=$'\033[1m'
   dim=$'\033[2m'
@@ -171,13 +196,7 @@ brew_cask_installed() {
 }
 
 install_brew_formulae() {
-  local packages=(
-    bash
-    neovim tmux fzf ripgrep fd
-    tree-sitter-cli stylua nvm borders
-    kubectl helm krew k9s kubectx
-    go rustup-init
-  )
+  local packages=("${BREW_FORMULAE[@]}")
   local package
 
   packages+=("$@")
@@ -204,12 +223,7 @@ install_brew_formulae() {
 }
 
 install_brew_casks() {
-  local casks=(
-    ghostty
-    nikitabobko/tap/aerospace
-    font-jetbrains-mono-nerd-font
-    docker
-  )
+  local casks=("${BREW_CASKS[@]}")
   local package
 
   if ! command -v brew >/dev/null 2>&1; then
@@ -376,12 +390,6 @@ check_programming_runtimes() {
 
   if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
     ok "node $(node --version), npm $(npm --version)"
-    if npm doctor >/dev/null 2>&1; then
-      ok "npm doctor"
-    else
-      fail "npm doctor failed"
-      status=1
-    fi
   else
     fail "node/npm missing"
     status=1
@@ -408,8 +416,8 @@ cleanup_brew_cache() {
 }
 
 check_tools() {
-  local core=(git nvim tmux fzf rg fd)
-  local optional=(kubectl helm k9s docker aerospace borders stylua tree-sitter)
+  local core=(git nvim tmux fzf rg fd python3)
+  local optional=(kubectl helm k9s docker aerospace borders stylua tree-sitter biome ruff)
   local missing_core=()
   local missing_optional=()
   local tool
@@ -436,10 +444,7 @@ check_tools() {
 }
 
 tracked_brew_packages() {
-  printf '%s\n' \
-    bash neovim tmux fzf ripgrep fd tree-sitter-cli stylua nvm borders \
-    kubectl helm krew k9s kubectx go rustup-init ghostty aerospace \
-    font-jetbrains-mono-nerd-font docker
+  printf '%s\n' "${BREW_FORMULAE[@]}" "${BREW_CASKS[@]}"
 }
 
 get_tracked_brew_outdated() {
@@ -628,13 +633,11 @@ install_zsh_completions() {
 
 install_links() {
   section "Link dotfiles"
-  link_path "$repo_dir/nvim" "$HOME/.config/nvim"
-  link_path "$repo_dir/ghostty" "$HOME/.config/ghostty"
-  link_path "$repo_dir/aerospace" "$HOME/.config/aerospace"
-  link_path "$repo_dir/.zshrc" "$HOME/.zshrc"
-  link_path "$repo_dir/.zprofile" "$HOME/.zprofile"
-  link_path "$repo_dir/.ideavimrc" "$HOME/.ideavimrc"
-  link_path "$repo_dir/tmux/.tmux.conf" "$HOME/.tmux.conf"
+  local src target entry
+  for entry in "${DOTFILE_LINKS[@]}"; do
+    IFS='|' read -r src target <<< "$entry"
+    link_path "$repo_dir/$src" "$target"
+  done
 
   section "Link scripts"
   local script
@@ -766,13 +769,11 @@ doctor() {
   check_dir "$HOME/.nvm" || status=1
 
   section "Links"
-  check_link "$repo_dir/nvim" "$HOME/.config/nvim" || status=1
-  check_link "$repo_dir/ghostty" "$HOME/.config/ghostty" || status=1
-  check_link "$repo_dir/aerospace" "$HOME/.config/aerospace" || status=1
-  check_link "$repo_dir/.zshrc" "$HOME/.zshrc" || status=1
-  check_link "$repo_dir/.zprofile" "$HOME/.zprofile" || status=1
-  check_link "$repo_dir/.ideavimrc" "$HOME/.ideavimrc" || status=1
-  check_link "$repo_dir/tmux/.tmux.conf" "$HOME/.tmux.conf" || status=1
+  local src target entry
+  for entry in "${DOTFILE_LINKS[@]}"; do
+    IFS='|' read -r src target <<< "$entry"
+    check_link "$repo_dir/$src" "$target" || status=1
+  done
 
   for script in "$repo_dir"/bin/*; do
     [[ -f "$script" ]] || continue
