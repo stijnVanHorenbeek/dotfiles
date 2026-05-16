@@ -1,3 +1,4 @@
+require("plugins.autopairs")
 require("plugins.colorscheme")
 require("plugins.ui")
 require("plugins.picker")
