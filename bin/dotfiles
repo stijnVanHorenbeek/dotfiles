@@ -1,7 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && cd .. && pwd)
+_src="${BASH_SOURCE[0]}"
+while [[ -L "$_src" ]]; do
+  _dir=$(cd -P "$(dirname "$_src")" && pwd)
+  _src=$(readlink "$_src")
+  [[ "$_src" != /* ]] && _src="$_dir/$_src"
+done
+repo_dir=$(cd -P "$(dirname "$_src")/.." && pwd)
+unset _src _dir
 backup_dir="$HOME/.dotfiles-backup-$(date +%Y%m%d-%H%M%S)"
 backup_used=0
 doctor_fix_needed=0
