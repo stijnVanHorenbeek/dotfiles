@@ -1,7 +1,6 @@
 local pack = require("config.pack")
 
-if
-	not pack.add({
+if not pack.add({
 		{ src = pack.gh("L3MON4D3/LuaSnip"), version = vim.version.range("2.*") },
 		{ src = pack.gh("saghen/blink.cmp"), version = vim.version.range("1.*") },
 	})

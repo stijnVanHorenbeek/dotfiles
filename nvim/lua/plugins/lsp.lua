@@ -1,7 +1,6 @@
 local pack = require("config.pack")
 
-if
-	not pack.add({
+if not pack.add({
 		pack.gh("neovim/nvim-lspconfig"),
 		pack.gh("mason-org/mason.nvim"),
 		pack.gh("mason-org/mason-lspconfig.nvim"),

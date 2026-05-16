@@ -1,7 +1,6 @@
 local pack = require("config.pack")
 
-if
-	not pack.add({
+if not pack.add({
 		pack.gh("nvim-lua/plenary.nvim"),
 		pack.gh("lewis6991/gitsigns.nvim"),
 		pack.gh("tpope/vim-fugitive"),

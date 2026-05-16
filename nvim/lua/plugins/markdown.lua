@@ -1,7 +1,6 @@
 local pack = require("config.pack")
 
-if
-	not pack.add({
+if not pack.add({
 		"https://github.com/nvim-treesitter/nvim-treesitter",
 		"https://github.com/nvim-mini/mini.nvim",
 		"https://github.com/MeanderingProgrammer/render-markdown.nvim",
