@@ -554,6 +554,7 @@ ensure_dirs() {
   mkdir -p \
     "$HOME/.config" \
     "$HOME/.local/bin" \
+    "$HOME/.local/share/dotfiles" \
     "$HOME/.local/share/zsh/site-functions" \
     "$HOME/.local/state/zsh" \
     "$HOME/.cache/zsh" \
@@ -702,8 +703,11 @@ install_dotfiles() {
   install_brew_casks
   register_brew_bash
 
-  section "Upgrade tracked Homebrew packages"
-  upgrade_tracked_brew_packages
+  local stamp="$HOME/.local/share/dotfiles/installed"
+  if [[ -f "$stamp" ]]; then
+    section "Upgrade tracked Homebrew packages"
+    upgrade_tracked_brew_packages
+  fi
 
   section "Language runtimes"
   ensure_node_lts
@@ -731,6 +735,7 @@ install_dotfiles() {
   fi
 
   section "Done"
+  touch "$HOME/.local/share/dotfiles/installed"
 }
 
 check_dir() {
