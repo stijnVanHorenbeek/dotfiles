@@ -709,7 +709,6 @@ install_dotfiles() {
   ensure_node_lts
   ensure_rust
   ensure_bun
-  check_programming_runtimes || true
 
   install_links
 
