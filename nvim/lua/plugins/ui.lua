@@ -1,9 +1,11 @@
 local pack = require("config.pack")
 
 if not pack.add({
-	pack.gh("folke/which-key.nvim"),
-	pack.gh("nvim-mini/mini.nvim"),
-}) then
+		pack.gh("folke/which-key.nvim"),
+		pack.gh("nvim-mini/mini.nvim"),
+		pack.gh("NMAC427/guess-indent.nvim"),
+	})
+then
 	return
 end
 
@@ -37,3 +39,5 @@ statusline.setup({ use_icons = vim.g.have_nerd_font })
 statusline.section_location = function()
 	return "%2l:%-2v"
 end
+
+require("guess-indent").setup({})
