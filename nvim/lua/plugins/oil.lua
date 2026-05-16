@@ -33,5 +33,5 @@ require("oil").setup({
 
 vim.keymap.set("n", "-", "<cmd>Oil<CR>", { desc = "Open parent directory" })
 vim.keymap.set("n", "<leader>e", function()
-	vim.notify("Use - or picker, coward.", vim.log.levels.WARN)
+	vim.notify("NO FILE TREE, YOU COWARD!", vim.log.levels.WARN)
 end, { desc = "Do not open file tree" })
