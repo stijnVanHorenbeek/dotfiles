@@ -14,6 +14,7 @@ require("conform").setup({
 	formatters_by_ft = {
 		lua = { "stylua" },
 		cs = { "csharpier" },
+		python = { "ruff_format" },
 		xml = { "xmllint" },
 		go = { "gofumpt", "goimports", stop_after_first = false },
 		javascript = { "biome" },
@@ -31,3 +32,7 @@ require("conform").setup({
 vim.keymap.set({ "n", "v" }, "<leader>f", function()
 	require("conform").format({ async = true })
 end, { desc = "[F]ormat buffer" })
+
+require("conform").formatters.ruff_format = vim.tbl_extend("force", require("conform.formatters.ruff_format"), {
+	args = { "format", "--line-length", "999", "--stdin-filename", "$FILENAME", "-" },
+})

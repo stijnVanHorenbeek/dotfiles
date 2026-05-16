@@ -114,9 +114,11 @@ require("mason-tool-installer").setup({
 		"helm-ls",
 		"yaml-language-server",
 		"roslyn",
-	"stylua",
+		"stylua",
 		"biome",
 		"csharpier",
+		"basedpyright",
+		"ruff",
 	},
 })
 
@@ -161,6 +163,15 @@ vim.lsp.config("gopls", {
 	},
 })
 
+vim.lsp.config("basedpyright", {
+	settings = {
+		basedpyright = {
+			analysis = {
+				typeCheckingMode = "standard",
+			},
+		},
+	},
+})
 vim.lsp.config("ts_ls", {})
 vim.lsp.config("rust_analyzer", {})
 vim.lsp.config("clangd", {
@@ -243,6 +254,7 @@ require("roslyn").setup({
 vim.lsp.enable({
 	"lua_ls",
 	"gopls",
+	"basedpyright",
 	"ts_ls",
 	"rust_analyzer",
 	"clangd",
