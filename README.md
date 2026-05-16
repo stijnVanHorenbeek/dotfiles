@@ -32,29 +32,32 @@ Fresh Mac:
 ```sh
 git clone <repo> ~/repositories/personal/dotfiles
 cd ~/repositories/personal/dotfiles
-./dotfiles install
+./bin/dotfiles install
 ```
 
-If `git` is not available yet, run `xcode-select --install` first and retry after the installer finishes.
+If `git` is not available yet, run `xcode-select --install` first and retry after the installer finishes. The script will also detect this and exit early with instructions if CLT is missing.
+
+After the first install, `dotfiles` is symlinked into `~/.local/bin` and available everywhere:
+
+```sh
+dotfiles install   # re-run / update
+dotfiles doctor    # check machine state
+```
 
 Install extra Homebrew packages in same pass:
 
 ```sh
-./dotfiles install dotnet
-```
-
-Check current machine state:
-
-```sh
-./dotfiles doctor
+dotfiles install dotnet
 ```
 
 The script is idempotent. It:
 
-- installs/checks Xcode Command Line Tools and Homebrew
-- installs tracked Homebrew formulae and casks used by this config
-- accepts extra Homebrew packages after `install`, for example `./dotfiles install dotnet`
-- installs programming runtimes by default: Go, Rust (`cargo` via `rustup-init`), Node LTS through `nvm`, and Bun via bun.sh
+- re-execs itself with Homebrew bash (5+) on first run — macOS ships bash 3.2
+- installs/checks Xcode Command Line Tools and Homebrew; exits early with instructions if CLT installer is triggered
+- installs tracked Homebrew formulae and casks used by this config (bash, neovim, tmux, fzf, ripgrep, fd, go, python3, rustup-init, kubectl, helm, k9s, kubectx, krew, nvm, bun, ghostty, aerospace, JetBrains Mono Nerd Font)
+- accepts extra Homebrew packages after `install`, for example `dotfiles install dotnet`
+- skips the upgrade step on first install; runs it on subsequent installs
+- installs programming runtimes: Go, Rust (`cargo` via `rustup-init`), Node LTS through `nvm`, and Bun via bun.sh
 - installs TPM and tmux plugins when missing
 - generates zsh completions for installed Kubernetes tools
 - creates required XDG/local directories
