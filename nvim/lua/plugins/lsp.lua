@@ -84,6 +84,15 @@ vim.api.nvim_create_autocmd("LspAttach", {
 				group = group,
 				callback = vim.lsp.buf.clear_references,
 			})
+			vim.api.nvim_create_autocmd("LspDetach", {
+				buffer = event.buf,
+				group = group,
+				once = true,
+				callback = function(detach_event)
+					vim.lsp.buf.clear_references()
+					vim.api.nvim_clear_autocmds({ group = group, buffer = detach_event.buf })
+				end,
+			})
 		end
 
 		if client and client:supports_method("textDocument/inlayHint", event.buf) then
