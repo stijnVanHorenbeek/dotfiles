@@ -24,7 +24,7 @@ backup_dir="$HOME/.dotfiles-backup-$(date +%Y%m%d-%H%M%S)"
 backup_used=0
 doctor_fix_needed=0
 
-export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.bun/bin:$PATH"
+export PATH="$HOME/.local/bin:$HOME/.krew/bin:$HOME/.cargo/bin:$HOME/.bun/bin:$PATH"
 
 # Returns the expected app path for a cask, if it has one.
 # Used to detect non-brew-managed installs. bash 3.2 compatible.
