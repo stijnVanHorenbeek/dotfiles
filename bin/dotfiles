@@ -174,10 +174,11 @@ register_brew_bash() {
   fi
 
   info "registering $brew_bash in /etc/shells (needs sudo)"
-  if sudo sh -c "echo '$brew_bash' >> /etc/shells"; then
+  if sudo -n sh -c "echo '$brew_bash' >> /etc/shells" 2>/dev/null; then
     ok "brew bash registered: $brew_bash"
   else
-    warn "could not register brew bash in /etc/shells"
+    warn "could not register brew bash in /etc/shells — run manually:"
+    info "  echo '$brew_bash' | sudo tee -a /etc/shells"
   fi
 }
 
