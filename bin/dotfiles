@@ -129,11 +129,14 @@ install_xcode_tools() {
     return 0
   fi
 
-  warn "Xcode Command Line Tools missing"
-  info "opening installer: xcode-select --install"
+  warn "Xcode Command Line Tools missing — opening installer"
   xcode-select --install >/dev/null 2>&1 || true
-  warn "finish Xcode installer, then rerun ./dotfiles install"
-  return 1
+  echo
+  printf '%s  Xcode Command Line Tools installer launched.%s\n' "$yellow" "$reset"
+  printf '%s  Wait for it to finish, then rerun:%s\n' "$yellow" "$reset"
+  printf '%s    ./bin/dotfiles install%s\n' "$bold" "$reset"
+  echo
+  exit 0
 }
 
 install_homebrew() {
@@ -688,7 +691,7 @@ install_links() {
 
 install_dotfiles() {
   section "Prerequisites"
-  install_prerequisites || warn "some prerequisites still need manual finish"
+  install_prerequisites
 
   section "Create directories"
   ensure_dirs
