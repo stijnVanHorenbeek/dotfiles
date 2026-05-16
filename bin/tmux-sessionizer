@@ -1,12 +1,49 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-roots=(
-    "$HOME"
-    "$HOME/repositories/personal"
-    "$HOME/repositories/work"
-    "$HOME/.local/bin"
-)
+context_dir=${TMUX_SESSIONIZER_CWD:-$PWD}
+
+roots=()
+
+add_root() {
+    local root=$1
+    [[ -d "$root" ]] || return 0
+    roots+=("$root")
+}
+
+add_roots_from_env() {
+    local value=${TMUX_SESSIONIZER_ROOTS:-}
+    local root
+
+    [[ -n "$value" ]] || return 1
+
+    IFS=: read -r -a roots <<< "$value"
+    for root in "${roots[@]}"; do
+        [[ -n "$root" ]] || continue
+        printf '%s\0' "$root"
+    done
+    return 0
+}
+
+in_dir() {
+    local root=$1
+    [[ "$context_dir/" == "$root/"* ]]
+}
+
+if [[ -n "${TMUX_SESSIONIZER_ROOTS:-}" ]]; then
+    roots=()
+    while IFS= read -r -d '' root; do
+        add_root "$root"
+    done < <(add_roots_from_env)
+else
+    add_root "$HOME/repositories/personal"
+    add_root "$HOME/.config"
+
+    if in_dir "$HOME/repositories/work"; then
+        add_root "$HOME/repositories/work/accg"
+        add_root "$HOME/repositories/work/worktrees_accg"
+    fi
+fi
 
 list_dirs() {
     local dotglob_state
@@ -14,7 +51,6 @@ list_dirs() {
     shopt -s dotglob
 
     for root in "${roots[@]}"; do
-        [[ -d "$root" ]] || continue
         for dir in "$root"/*/; do
             [[ -d "$dir" ]] && printf '%s\n' "${dir%/}"
         done
@@ -23,13 +59,9 @@ list_dirs() {
     eval "$dotglob_state"
 }
 
-if [[ $# -eq 1 ]]; then
-    selected="$1"
-else
-    selected=$(list_dirs | sed "s|^$HOME|~|" | fzf --tmux --layout reverse --border)
-    [[ -z "$selected" ]] && exit 0
-    [[ "$selected" == ~* ]] && selected="$HOME${selected:1}"
-fi
+selected=$(list_dirs | sed "s|^$HOME|~|" | sort -u | fzf --tmux --layout reverse --border)
+[[ -z "$selected" ]] && exit 0
+[[ "$selected" == ~* ]] && selected="$HOME${selected:1}"
 
 selected_name=$(basename "$selected" | tr -c '[:alnum:]_-' '_')
 
