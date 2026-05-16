@@ -49,6 +49,11 @@ path=(
   $path
 )
 
+# Optional local work profile. may add cwd-aware PATH/hooks.
+if [[ -r "$HOME/.work/zshrc" ]]; then
+  source "$HOME/.work/zshrc"
+fi
+
 # Colors
 export CLICOLOR=1
 # BSD ls order: directory, symlink, socket, pipe, executable, block, char, setuid, setgid, sticky-writable, other-writable
@@ -59,13 +64,43 @@ export LS_COLORS="di=1;34:ln=1;36:so=35:pi=33:ex=32:bd=34;46:cd=34;43:su=30;41:s
 alias vi="nvim"
 alias vim="nvim"
 alias dotnot="dotnet"
-alias lsa="ls -la"
+
+alias l='ls -lah'
+alias ll='ls -lh'
+alias la='ls -lAh'
+alias lsa="ls -lAh"
+alias lart='ls -1Fcart'
+alias ldot='ls -ld .*'
+
+alias tree='tree -a --gitignore -I ".git"'
+alias tree1='tree -a --gitignore -L 1 -I ".git"'
+alias tree2='tree -a --gitignore -L 2 -I ".git"'
+alias tree3='tree -a --gitignore -L 3 -I ".git"'
+alias treep='tree -a --gitignore --noreport -I ".git"'
+alias treep2='tree -a --gitignore --noreport -L 2 -I ".git"'
+alias treep3='tree -a --gitignore --noreport -L 3 -I ".git"'
+
+alias md='mkdir -p'
+alias rd='rmdir'
+
+alias -- -='cd -'
+alias -g ...='../..'
+alias -g ....='../../..'
 
 # Completion: native zsh only. Cache outside $HOME root.
 fpath=("$HOME/.local/share/zsh/site-functions" $fpath)
 autoload -Uz compinit
 mkdir -p "$HOME/.cache/zsh"
 compinit -d "$HOME/.cache/zsh/zcompdump"
+
+# Prefix history search with Up/Down
+autoload -Uz up-line-or-beginning-search down-line-or-beginning-search
+zle -N up-line-or-beginning-search
+zle -N down-line-or-beginning-search
+bindkey "^[[A" up-line-or-beginning-search
+bindkey "^[[B" down-line-or-beginning-search
+bindkey "^[OA" up-line-or-beginning-search
+bindkey "^[OB" down-line-or-beginning-search
 
 # fzf-tab completion UI.
 if [[ -r "$HOME/.local/share/zsh/plugins/fzf-tab/fzf-tab.plugin.zsh" ]]; then
