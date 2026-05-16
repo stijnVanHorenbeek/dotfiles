@@ -41,7 +41,7 @@ BREW_FORMULAE=(
   neovim tmux fzf ripgrep fd
   tree-sitter-cli stylua nvm borders
   kubectl helm krew k9s kubectx
-  go rustup-init
+  go rustup-init python3
 )
 
 BREW_CASKS=(
