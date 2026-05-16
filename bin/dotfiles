@@ -160,28 +160,6 @@ install_homebrew() {
   fi
 }
 
-register_brew_bash() {
-  local brew_bash
-  brew_bash="$(brew --prefix 2>/dev/null)/bin/bash"
-
-  if [[ ! -x "$brew_bash" ]]; then
-    return 0
-  fi
-
-  if grep -qF "$brew_bash" /etc/shells 2>/dev/null; then
-    ok "brew bash registered: $brew_bash"
-    return 0
-  fi
-
-  info "registering $brew_bash in /etc/shells (needs sudo)"
-  if sudo -n sh -c "echo '$brew_bash' >> /etc/shells" 2>/dev/null; then
-    ok "brew bash registered: $brew_bash"
-  else
-    warn "could not register brew bash in /etc/shells — run manually:"
-    info "  echo '$brew_bash' | sudo tee -a /etc/shells"
-  fi
-}
-
 install_prerequisites() {
   local status=0
 
