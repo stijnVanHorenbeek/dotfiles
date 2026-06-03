@@ -252,11 +252,22 @@ vim.lsp.config("kusto_ls", {
 	single_file_support = true,
 })
 
-vim.lsp.config("roslyn", { capabilities = capabilities })
-require("roslyn").setup({
-	extensions = {
-		razor = { enabled = false },
+vim.lsp.config("roslyn", {
+	capabilities = capabilities,
+	settings = {
+		-- limit analysis to open files only; full solution analysis hammers CPU
+		-- and causes nvim to hang on quit waiting for roslyn to finish
+		["csharp|background_analysis"] = {
+			dotnet_analyzer_diagnostics_scope = "openFiles",
+			dotnet_compiler_diagnostics_scope = "openFiles",
+		},
 	},
+})
+require("roslyn").setup({
+	-- razor extension auto-detected from mason but this roslyn version does not
+	-- support its --razorSourceGenerator / --razorDesignTimePath args → crashes on start
+	extensions = { razor = { enabled = false } },
+	filewatching = "roslyn",
 })
 
 vim.lsp.enable({

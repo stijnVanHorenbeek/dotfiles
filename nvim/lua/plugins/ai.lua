@@ -1,3 +1,5 @@
+-- disabled
+do return end
 local pack = require("config.pack")
 
 if not pack.add({
