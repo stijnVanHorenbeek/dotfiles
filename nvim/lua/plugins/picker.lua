@@ -9,6 +9,13 @@ end
 require("snacks").setup({
 	picker = { enabled = true },
 	input = { enabled = true },
+	image = {
+		doc = {
+			enabled = true,
+			inline = true,
+			float = true,
+		},
+	},
 	notifier = {
 		enabled = true,
 		top_down = false,
