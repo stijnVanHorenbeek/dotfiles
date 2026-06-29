@@ -12,12 +12,44 @@ treesitter.setup({
 	install_dir = vim.fs.joinpath(vim.fn.stdpath("data"), "site"),
 })
 
+local godoc_parser = {
+	install_info = {
+		url = "https://github.com/fredrikaverpil/tree-sitter-godoc",
+		revision = "d12a20fe9f9b4e9c604937d3e66193c33587b4fd",
+		queries = "queries",
+	},
+	filetype = "godoc",
+	tier = 2,
+}
+
+local function register_godoc_parser()
+	require("nvim-treesitter.parsers").godoc = godoc_parser
+	vim.treesitter.language.register("godoc", "godoc")
+end
+
+register_godoc_parser()
+
+vim.api.nvim_create_autocmd("User", {
+	pattern = "TSUpdate",
+	group = vim.api.nvim_create_augroup("stijn-treesitter-godoc", { clear = true }),
+	callback = register_godoc_parser,
+})
+
+vim.api.nvim_create_autocmd({ "BufRead", "BufNewFile" }, {
+	pattern = "*.godoc",
+	group = vim.api.nvim_create_augroup("stijn-godoc-filetype", { clear = true }),
+	callback = function()
+		vim.bo.filetype = "godoc"
+	end,
+})
+
 local desired_parsers = {
 	"bash",
 	"c",
 	"c_sharp",
 	"diff",
 	"go",
+	"godoc",
 	"gomod",
 	"helm",
 	"html",

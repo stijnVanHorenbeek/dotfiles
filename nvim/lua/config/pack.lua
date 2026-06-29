@@ -27,6 +27,10 @@ local function install_hooks()
 				end
 				vim.cmd("TSUpdate")
 			end
+
+			if name == "godoc.nvim" and vim.fn.executable("go") == 1 then
+				M.run_build(name, { "go", "install", "github.com/lotusirous/gostdsym/stdsym@latest" }, ev.data.path)
+			end
 		end,
 	})
 end
