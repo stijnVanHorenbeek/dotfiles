@@ -1,5 +1,3 @@
--- disabled
-do return end
 local pack = require("config.pack")
 
 if not pack.add({
@@ -12,7 +10,8 @@ then
 end
 
 require("render-markdown").setup({
-	completions = { lsp = { enabled = true } },
+	-- lsp completions off: the fake LSP server fires LspAttach and pollutes blink
+	completions = { lsp = { enabled = false } },
 	render_modes = { "n", "c", "t" },
 	anti_conceal = { enabled = false },
 	injections = {

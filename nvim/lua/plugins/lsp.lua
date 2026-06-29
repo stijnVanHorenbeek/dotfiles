@@ -13,6 +13,50 @@ then
 	return
 end
 
+-- Preprocess LSP hover floats before treesitter/render-markdown parse them.
+-- Roslyn emits &nbsp; HTML entities and backslash-escaped punctuation
+-- optimised for VS Code's HTML renderer; neither renders correctly in Neovim.
+vim.api.nvim_create_autocmd("FileType", {
+	pattern = "markdown",
+	group = vim.api.nvim_create_augroup("stijn-lsp-hover-preprocess", { clear = true }),
+	callback = function(args)
+		local buf = args.buf
+		vim.schedule(function()
+			if not vim.api.nvim_buf_is_valid(buf) then
+				return
+			end
+			-- only touch floating windows
+			local is_float = false
+			for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+				if vim.api.nvim_win_get_config(win).relative ~= "" then
+					is_float = true
+					break
+				end
+			end
+			if not is_float then
+				return
+			end
+			local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+			local changed = false
+			for i, line in ipairs(lines) do
+				local new = line
+					:gsub("&nbsp;", "\xc2\xa0")
+					:gsub("\\([%^%~%(%)%[%]%{%}%<%>%.%!%#%|%*%_%+%-])", "%1")
+				if new ~= line then
+					lines[i] = new
+					changed = true
+				end
+			end
+			if changed then
+				local was_modifiable = vim.bo[buf].modifiable
+				vim.bo[buf].modifiable = true
+				vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+				vim.bo[buf].modifiable = was_modifiable
+			end
+		end)
+	end,
+})
+
 require("lazydev").setup({
 	library = {
 		{ path = "${3rd}/luv/library", words = { "vim%.uv" } },
