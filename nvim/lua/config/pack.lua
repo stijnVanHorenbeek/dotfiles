@@ -28,6 +28,34 @@ local function install_hooks()
 				vim.cmd("TSUpdate")
 			end
 
+			if name == "molten-nvim" then
+				local python_host = vim.fn.expand("~/.virtualenvs/molten/bin/python")
+				if vim.fn.executable("uv") == 1 then
+					M.run_build(name, {
+						"sh",
+						"-c",
+						"uv venv ~/.virtualenvs/molten --python=3.13 --allow-existing && uv pip install pynvim jupyter_client nbformat --python=$HOME/.virtualenvs/molten/bin/python",
+					}, ev.data.path)
+				elseif vim.fn.executable("python3") == 1 then
+					M.run_build(name, {
+						"sh",
+						"-c",
+						"mkdir -p ~/.virtualenvs && python3 -m venv ~/.virtualenvs/molten && ~/.virtualenvs/molten/bin/python -m pip install pynvim jupyter_client nbformat",
+					}, ev.data.path)
+				end
+
+				if vim.fn.executable(python_host) == 1 then
+					vim.g.python3_host_prog = python_host
+				end
+				vim.schedule(function()
+					if vim.fn.exists(":UpdateRemotePlugins") == 2 then
+						vim.cmd("UpdateRemotePlugins")
+					else
+						vim.notify("Install molten remote plugin with :UpdateRemotePlugins", vim.log.levels.WARN)
+					end
+				end)
+			end
+
 			if name == "godoc.nvim" and vim.fn.executable("go") == 1 then
 				M.run_build(name, { "go", "install", "github.com/lotusirous/gostdsym/stdsym@latest" }, ev.data.path)
 			end
