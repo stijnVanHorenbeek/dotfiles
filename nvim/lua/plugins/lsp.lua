@@ -171,6 +171,8 @@ require("mason-tool-installer").setup({
 		"csharpier",
 		"basedpyright",
 		"ruff",
+		"ocaml-lsp",
+		"ocamlformat",
 	},
 })
 
@@ -226,6 +228,11 @@ vim.lsp.config("basedpyright", {
 })
 vim.lsp.config("ts_ls", {})
 vim.lsp.config("rust_analyzer", {})
+-- NOTE: OCaml tools need the active opam switch environment. Mason's bare
+-- ocamllsp can start outside opam and fail to find dune/project packages.
+vim.lsp.config("ocamllsp", {
+	cmd = { "opam", "exec", "--", "ocamllsp" },
+})
 vim.lsp.config("clangd", {
 	cmd = {
 		"clangd",
@@ -320,6 +327,7 @@ vim.lsp.enable({
 	"basedpyright",
 	"ts_ls",
 	"rust_analyzer",
+	"ocamllsp",
 	"clangd",
 	"helm_ls",
 	"yamlls",

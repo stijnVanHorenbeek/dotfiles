@@ -72,11 +72,22 @@ require("conform").setup({
 			end,
 			env = csharpier_env,
 		},
+		ocamlformat = {
+			command = "opam",
+			args = { "exec", "--", "ocamlformat", "--enable-outside-detected-project", "--name", "$FILENAME", "-" },
+		},
+		["format-dune-file"] = {
+			command = "opam",
+			args = { "exec", "--", "dune", "format-dune-file" },
+			stdin = true,
+		},
 	},
 	formatters_by_ft = {
 		lua = { "stylua" },
 		cs = { "csharpier" },
 		python = { "ruff_format" },
+		ocaml = { "ocamlformat" },
+		dune = { "format-dune-file" },
 		xml = { "xmllint" },
 		go = { "gofumpt", "goimports", stop_after_first = false },
 		javascript = { "biome" },
