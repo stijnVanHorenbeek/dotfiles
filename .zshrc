@@ -87,6 +87,10 @@ alias -- -='cd -'
 alias -g ...='../..'
 alias -g ....='../../..'
 
+# image viewer alias
+alias img='chafa'
+alias pdf='tdf'
+
 # Completion: native zsh only. Cache outside $HOME root.
 fpath=("$HOME/.local/share/zsh/site-functions" $fpath)
 autoload -Uz compinit
