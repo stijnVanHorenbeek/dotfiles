@@ -88,6 +88,7 @@ require("conform").setup({
 		python = { "ruff_format" },
 		ocaml = { "ocamlformat" },
 		dune = { "format-dune-file" },
+		odin = { "odinfmt" },
 		xml = { "xmllint" },
 		go = { "gofumpt", "goimports", stop_after_first = false },
 		javascript = { "biome" },

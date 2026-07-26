@@ -290,6 +290,7 @@ check_unmanaged_cask_apps() {
 ensure_node_lts() {
   local nvm_sh=""
   local default_version
+  local current_version
   local latest_lts
   local current_npm
   local latest_npm
@@ -317,10 +318,11 @@ ensure_node_lts() {
 
   nvm use default >/dev/null
 
+  current_version=$(node --version)
   latest_lts=$(nvm version-remote --lts 2>/dev/null || true)
-  if [[ -n "$latest_lts" && "$latest_lts" != "N/A" && "$(node --version)" != "$latest_lts" ]]; then
-    info "nvm install --lts --reinstall-packages-from=default"
-    nvm install --lts --reinstall-packages-from=default
+  if [[ -n "$latest_lts" && "$latest_lts" != "N/A" && "$current_version" != "$latest_lts" ]]; then
+    info "nvm install --reinstall-packages-from=$current_version $latest_lts"
+    nvm install --reinstall-packages-from="$current_version" "$latest_lts"
     nvm alias default 'lts/*'
     nvm use default >/dev/null
   fi

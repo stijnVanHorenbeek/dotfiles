@@ -88,6 +88,8 @@ vim.api.nvim_create_autocmd({ "BufRead", "BufNewFile" }, {
 })
 
 local capabilities = require("blink.cmp").get_lsp_capabilities()
+local odin_command = vim.fn.exepath("odin")
+
 vim.lsp.config("*", { capabilities = capabilities })
 
 vim.api.nvim_create_autocmd("LspAttach", {
@@ -173,6 +175,7 @@ require("mason-tool-installer").setup({
 		"ruff",
 		"ocaml-lsp",
 		"ocamlformat",
+		"ols",
 	},
 })
 
@@ -228,6 +231,13 @@ vim.lsp.config("basedpyright", {
 })
 vim.lsp.config("ts_ls", {})
 vim.lsp.config("rust_analyzer", {})
+vim.lsp.config("ols", {
+	filetypes = { "odin" },
+	root_markers = { "ols.json", ".git" },
+	init_options = odin_command ~= "" and {
+		odin_command = odin_command,
+	} or nil,
+})
 -- NOTE: OCaml tools need the active opam switch environment. Mason's bare
 -- ocamllsp can start outside opam and fail to find dune/project packages.
 vim.lsp.config("ocamllsp", {
@@ -327,6 +337,7 @@ vim.lsp.enable({
 	"basedpyright",
 	"ts_ls",
 	"rust_analyzer",
+	"ols",
 	"ocamllsp",
 	"clangd",
 	"helm_ls",

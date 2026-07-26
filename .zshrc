@@ -114,17 +114,13 @@ if [[ -t 0 && -r /opt/homebrew/opt/fzf/shell/key-bindings.zsh ]]; then
   source /opt/homebrew/opt/fzf/shell/key-bindings.zsh
 fi
 
-# Lazy-load nvm on first Node/npm use.
+# Node version manager. Load at startup so global package commands are on PATH.
 export NVM_DIR="$HOME/.nvm"
-_load_nvm() {
-  unset -f nvm node npm npx corepack 2>/dev/null
-  if [[ -s /opt/homebrew/opt/nvm/nvm.sh ]]; then
-    source /opt/homebrew/opt/nvm/nvm.sh
-    nvm use default --silent >/dev/null
-  fi
-}
-nvm() { _load_nvm; nvm "$@"; }
-node() { _load_nvm; node "$@"; }
-npm() { _load_nvm; npm "$@"; }
-npx() { _load_nvm; npx "$@"; }
-corepack() { _load_nvm; corepack "$@"; }
+if [[ -s /opt/homebrew/opt/nvm/nvm.sh ]]; then
+  source /opt/homebrew/opt/nvm/nvm.sh
+  nvm use default --silent >/dev/null 2>&1
+fi
+
+# Language toolchains
+[[ ! -r "$HOME/.opam/opam-init/init.zsh" ]] || source "$HOME/.opam/opam-init/init.zsh" >/dev/null 2>&1
+path=("$HOME/repositories/personal/Odin" $path)
