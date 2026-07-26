@@ -54,7 +54,7 @@ The script is idempotent. It:
 
 - re-execs itself with Homebrew bash (5+) on first run — macOS ships bash 3.2
 - installs/checks Xcode Command Line Tools and Homebrew; exits early with instructions if CLT installer is triggered
-- installs tracked Homebrew formulae and casks used by this config (bash, neovim, tmux, fzf, ripgrep, fd, go, python3, rustup-init, kubectl, helm, k9s, kubectx, krew, nvm, bun, ghostty, aerospace, JetBrains Mono Nerd Font)
+- installs tracked Homebrew formulae and casks used by this config (bash, neovim, tmux, fzf, ripgrep, fd, go, python3, rustup-init, kubectl, helm, k9s, kubectx, krew, nvm, bun, aerospace, JetBrains Mono Nerd Font); Ghostty is installed separately and manages its own updates
 - accepts extra Homebrew packages after `install`, for example `dotfiles install dotnet`
 - skips the upgrade step on first install; runs it on subsequent installs
 - installs programming runtimes: Go, Rust (`cargo` via `rustup-init`), Node LTS through `nvm`, and Bun via bun.sh

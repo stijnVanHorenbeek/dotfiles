@@ -31,7 +31,6 @@ export PATH="$HOME/.local/bin:$HOME/.krew/bin:$HOME/.cargo/bin:$HOME/.bun/bin:$P
 cask_app_path() {
   case "$1" in
     docker|docker-desktop)               echo "/Applications/Docker.app" ;;
-    ghostty)                             echo "/Applications/Ghostty.app" ;;
     aerospace|nikitabobko/tap/aerospace) echo "/Applications/AeroSpace.app" ;;
   esac
 }
@@ -45,7 +44,6 @@ BREW_FORMULAE=(
 )
 
 BREW_CASKS=(
-  ghostty
   nikitabobko/tap/aerospace
   font-jetbrains-mono-nerd-font
   docker
@@ -271,7 +269,7 @@ install_brew_casks() {
 }
 
 check_unmanaged_cask_apps() {
-  local casks=(ghostty nikitabobko/tap/aerospace font-jetbrains-mono-nerd-font docker)
+  local casks=(nikitabobko/tap/aerospace font-jetbrains-mono-nerd-font docker)
   local package
 
   for package in "${casks[@]}"; do

@@ -4,5 +4,5 @@ cursor-color = ffffff
 background = 000000
 macos-titlebar-style = hidden
 cursor-style-blink = true
-background-opacity = 0.9
+background-opacity = 0.85
 background-blur = true
