@@ -29,7 +29,12 @@ gh/hosts.yml
 .lesshst
 .viminfo
 
+# generated application state
+/hunk/state.json
+
 # dependency caches
 node_modules/
+__pycache__/
+*.pyc
 .cache/
 .local/

@@ -55,6 +55,7 @@ DOTFILE_LINKS=(
   "nvim|$HOME/.config/nvim"
   "ghostty|$HOME/.config/ghostty"
   "aerospace|$HOME/.config/aerospace"
+  "hunk|$HOME/.config/hunk"
   ".zshrc|$HOME/.zshrc"
   ".zprofile|$HOME/.zprofile"
   ".ideavimrc|$HOME/.ideavimrc"

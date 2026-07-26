@@ -1,0 +1,51 @@
+theme = "custom" # any built-in theme id, auto, or custom
+mode = "auto"   # auto, split, stack
+vcs = "git"     # git, jj, sl
+watch = true
+exclude_untracked = false
+line_numbers = true
+wrap_lines = false
+menu_bar = false
+agent_notes = true
+prompt_save_view_preferences = true
+transparent_background = true
+
+[custom_theme]
+base = "rose-pine"
+label = "Rosé Pine"
+background = "#191724"
+panel = "#1f1d2e"
+panelAlt = "#26233a"
+border = "#6e6a86"
+accent = "#c4a7e7"
+accentMuted = "#403d52"
+text = "#e0def4"
+muted = "#908caa"
+contextBg = "#191724"
+contextContentBg = "#191724"
+lineNumberBg = "#191724"
+lineNumberFg = "#6e6a86"
+selectedHunk = "#403d52"
+
+# Keep diff semantics aligned with nvim Rosé Pine groups:
+# add=foam, change=rose, delete=love, rename=pine, untracked=subtle.
+addedSignColor = "#9ccfd8"
+removedSignColor = "#eb6f92"
+addedBg = "#292d3a"
+removedBg = "#322231"
+addedContentBg = "#3e4b56"
+removedContentBg = "#543043"
+movedAddedBg = "#322b36"
+movedRemovedBg = "#322b36"
+badgeAdded = "#9ccfd8"
+badgeRemoved = "#eb6f92"
+badgeNeutral = "#908caa"
+fileNew = "#9ccfd8"
+fileDeleted = "#eb6f92"
+fileModified = "#ebbcba"
+fileRenamed = "#31748f"
+fileUntracked = "#908caa"
+noteBorder = "#31748f"
+noteBackground = "#1f1d2e"
+noteTitleBackground = "#26233a"
+noteTitleText = "#e0def4"
