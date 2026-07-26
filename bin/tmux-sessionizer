@@ -40,8 +40,9 @@ else
     add_root "$HOME/.config"
 
     if in_dir "$HOME/repositories/work"; then
-        add_root "$HOME/repositories/work/accg"
-        add_root "$HOME/repositories/work/worktrees_accg"
+        for root in "$HOME/repositories/work"/*/; do
+            add_root "${root%/}"
+        done
     fi
 fi
 
